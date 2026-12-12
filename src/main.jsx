@@ -11,6 +11,12 @@ import {
 } from "lucide-react";
 import { isSupabaseConfigured, supabase } from "./lib/supabase";
 import "./styles.css";
+import {
+  listCompanies, createCompany as createRemoteCompany, listCompanyConversations,
+  listConversationMessages, createConversation as createRemoteConversation,
+  sendCompanyMessage, listCompanyDepartments, createCompanyDepartment,
+  listCompanyMembers, createCompanyInvite, acceptCompanyInvite, subscribeToConversation
+} from "./services/workspace";
 
 const seedChats = [
   { id:"general", name:"Geral", kind:"group", members:18, dept:"Todos", unread:2, online:0, color:"#d8b45b", preview:"A reunião de alinhamento ficou para amanhã.", time:"14:32", pinned:true, messages:[
@@ -80,6 +86,24 @@ function App() {
   const [wallpaperMode,setWallpaperMode] = useState(prefs.wallpaperMode || "aurora");
   const [glass,setGlass] = useState(prefs.glass ?? 0.82);
   const [user,setUser] = useState(null);
+  const [companies,setCompanies] = useState([]);
+  const [activeCompanyId,setActiveCompanyId] = useState("");
+  const [remoteMode,setRemoteMode] = useState(false);
+  const [workspaceLoading,setWorkspaceLoading] = useState(false);
+  const [workspaceError,setWorkspaceError] = useState("");
+  const [showCompanySetup,setShowCompanySetup] = useState(false);
+  const [companyName,setCompanyName] = useState("FEI Actions");
+  const [companySlug,setCompanySlug] = useState("fei-actions");
+  const [companyBusy,setCompanyBusy] = useState(false);
+  const [companyMembers,setCompanyMembers] = useState([]);
+  const [departments,setDepartments] = useState([]);
+  const [newMemberIds,setNewMemberIds] = useState([]);
+  const [showInvite,setShowInvite] = useState(false);
+  const [inviteEmail,setInviteEmail] = useState("");
+  const [inviteRole,setInviteRole] = useState("member");
+  const [inviteToken,setInviteToken] = useState("");
+  const [inviteBusy,setInviteBusy] = useState(false);
+  const [inviteCode,setInviteCode] = useState(()=>new URLSearchParams(window.location.search).get("invite")||"");
   const [authMode,setAuthMode] = useState("signin");
   const [authEmail,setAuthEmail] = useState("");
   const [authPassword,setAuthPassword] = useState("");
@@ -95,17 +119,105 @@ function App() {
   const fileRef = useRef(null);
   const wallpaperRef = useRef(null);
   const bottomRef = useRef(null);
-  const activeChat = chats.find(c=>c.id===active) || chats[0];
+  const activeChat = chats.find(c=>c.id===active) || chats[0] || {id:"",name:"Sem conversas",kind:"group",members:0,dept:"",color:accent,online:0,messages:[],preview:"",time:""};
+  const activeCompany = companies.find(c=>c.id===activeCompanyId);
+
+  const refreshWorkspace = async (companyIdOverride="") => {
+    if(!supabase || !user) return;
+    setWorkspaceLoading(true); setWorkspaceError("");
+    try {
+      const companyRows = await listCompanies();
+      setCompanies(companyRows);
+      if(!companyRows.length) {
+        setRemoteMode(true); setChats([]); setActive(""); setCompanyMembers([]); setDepartments([]);
+        setShowCompanySetup(true);
+        return;
+      }
+      const companyId = companyRows.some(c=>c.id===companyIdOverride) ? companyIdOverride :
+        (companyRows.some(c=>c.id===activeCompanyId) ? activeCompanyId : companyRows[0].id);
+      setActiveCompanyId(companyId);
+      const [conversationRows,memberRows,departmentRows] = await Promise.all([
+        listCompanyConversations(companyId), listCompanyMembers(companyId), listCompanyDepartments(companyId)
+      ]);
+      const mapped = await Promise.all(conversationRows.map(async c => {
+        const rows = await listConversationMessages(c.id);
+        return {
+          ...c, color:accent, online:0, dept:"", unread:0, pinned:false,
+          preview:rows.at(-1)?.body || "Sem mensagens ainda",
+          time:new Date(c.updated_at).toLocaleDateString("pt-AO"),
+          messages:rows.map(m=>({
+            id:m.id, by:m.sender_id===user.id?"Tu":(memberRows.find(x=>x.user_id===m.sender_id)?.fei_profiles?.display_name||"Membro"),
+            initials:m.sender_id===user.id?initials(user.user_metadata?.full_name||user.email||"Tu"):"M",
+            text:m.deleted_at?"Mensagem eliminada":m.body,
+            time:new Date(m.created_at).toLocaleTimeString("pt-AO",{hour:"2-digit",minute:"2-digit"}),
+            mine:m.sender_id===user.id, read:false, reply:null, replyToId:m.reply_to_id
+          }))
+        };
+      }));
+      setCompanyMembers(memberRows.map(m=>({
+        userId:m.user_id,name:m.fei_profiles?.display_name||"Membro",
+        role:m.role,dept:"",initials:initials(m.fei_profiles?.display_name||"Membro"),
+        color:accent,online:false,status:m.status
+      })));
+      setDepartments(departmentRows);
+      setChats(mapped);
+      setActive(mapped[0]?.id||"");
+      setRemoteMode(true);
+      setShowCompanySetup(false);
+    } catch(err) {
+      setWorkspaceError(err.message||"Falha ao carregar o workspace.");
+      setRemoteMode(false);
+      setToast("Backend: "+(err.message||"não foi possível carregar os dados."));
+    } finally { setWorkspaceLoading(false); }
+  };
+
+  const handleCreateCompany = async (e) => {
+    e?.preventDefault();
+    if(!companyName.trim() || !companySlug.trim()) return;
+    setCompanyBusy(true);
+    try {
+      const id=await createRemoteCompany({name:companyName,slug:companySlug});
+      await refreshWorkspace(id);
+      setShowCompanySetup(false);
+      notify("Empresa criada com segurança.");
+    } catch(err) { setWorkspaceError(err.message||"Não foi possível criar a empresa."); }
+    finally { setCompanyBusy(false); }
+  };
+
+  const handleCreateInvite = async (e) => {
+    e?.preventDefault();
+    if(!activeCompanyId || !inviteEmail.trim()) return;
+    setInviteBusy(true);
+    try {
+      const token=await createCompanyInvite({companyId:activeCompanyId,email:inviteEmail,role:inviteRole});
+      setInviteToken(token);
+      notify("Convite criado. Partilha o código com a pessoa convidada.");
+    } catch(err) { notify(err.message||"Não foi possível criar o convite."); }
+    finally { setInviteBusy(false); }
+  };
+
+  const handleCreateDepartment = async () => {
+    const name=window.prompt("Nome do novo departamento:");
+    if(!name?.trim() || !activeCompanyId) return;
+    try { await createCompanyDepartment({companyId:activeCompanyId,name}); setDepartments(await listCompanyDepartments(activeCompanyId)); notify("Departamento criado."); }
+    catch(err) { notify(err.message||"Não foi possível criar o departamento."); }
+  };
 
   useEffect(()=>{ localStorage.setItem("fei-actions-chats",JSON.stringify(chats)); },[chats]);
   useEffect(()=>{ localStorage.setItem("fei-actions-prefs",JSON.stringify({theme,accent,wallpaper,wallpaperMode,glass})); },[theme,accent,wallpaper,wallpaperMode,glass]);
   useEffect(()=>{ if(!supabase) return; supabase.auth.getSession().then(({data})=>setUser(data.session?.user||null)); const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>setUser(session?.user||null)); return ()=>subscription.unsubscribe(); },[]);
+  useEffect(()=>{ if(user&&supabase) refreshWorkspace(); else {setRemoteMode(false);setCompanies([]);setActiveCompanyId("");} },[user]);
+  useEffect(()=>{ if(!remoteMode || !activeChat.id) return; const channel=subscribeToConversation(activeChat.id,(row)=>{
+    const msg={id:row.id,by:row.sender_id===user?.id?"Tu":"Membro",initials:row.sender_id===user?.id?"K":"M",text:row.body,time:new Date(row.created_at).toLocaleTimeString("pt-AO",{hour:"2-digit",minute:"2-digit"}),mine:row.sender_id===user?.id,read:false};
+    setChats(prev=>prev.map(c=>c.id===activeChat.id && !c.messages.some(m=>m.id===row.id)?{...c,messages:[...c.messages,msg],preview:row.body,time:"Agora"}:c));
+  }); return ()=>{ if(channel) supabase.removeChannel(channel); }; },[remoteMode,activeChat.id,user?.id]);
   useEffect(()=>{ bottomRef.current?.scrollIntoView({behavior:"smooth",block:"end"}); },[active,chats]);
   useEffect(()=>{ if(!toast) return; const t=setTimeout(()=>setToast(""),2800); return ()=>clearTimeout(t); },[toast]);
 
   const filteredChats = useMemo(()=>chats.filter(c=>c.name.toLowerCase().includes(query.toLowerCase()) || c.preview.toLowerCase().includes(query.toLowerCase())),[chats,query]);
-  const filteredPeople = people.filter(p=>p.name.toLowerCase().includes(searchPeople.toLowerCase()) || p.dept.toLowerCase().includes(searchPeople.toLowerCase()));
-  const sendMessage = (e) => {
+  const visiblePeople = remoteMode ? companyMembers : people;
+  const filteredPeople = visiblePeople.filter(p=>(p.name||"").toLowerCase().includes(searchPeople.toLowerCase()) || (p.dept||"").toLowerCase().includes(searchPeople.toLowerCase()));
+  const sendMessage = async (e) => {
     e?.preventDefault();
     const text = draft.trim();
     if(!text) return;
@@ -158,9 +270,9 @@ function App() {
         <div className="brand-copy"><b>FEI ACTIONS</b><small>COMPANY WORKSPACE</small></div>
         <button className="icon-btn sidebar-close" onClick={()=>setIsMobileMenu(false)} aria-label="Fechar menu"><X size={18}/></button>
       </div>
-      <button className="company-switch" onClick={()=>notify("A seleção de empresas será ativada após configurar o módulo multiempresa.")}>
+      <button className="company-switch" onClick={()=>{if(companies.length>1){const i=companies.findIndex(c=>c.id===activeCompanyId);refreshWorkspace(companies[(i+1)%companies.length].id);}else setShowCompanySetup(true);}}>
         <span className="company-emblem"><Building2 size={17}/></span>
-        <span className="company-meta"><b>FEI Actions</b><small>Workspace principal</small></span>
+        <span className="company-meta"><b>{activeCompany?.name||"FEI Actions"}</b><small>{companies.length>1?`${companies.length} empresas · tocar para alternar`:"Workspace empresarial"}</small></span>
         <ChevronDown size={16} className="muted-icon"/>
       </button>
       <button className="compose-btn" onClick={()=>setShowNew(true)}><Plus size={17}/> Nova conversa <span>⌘ K</span></button>
@@ -246,15 +358,15 @@ function App() {
           <div className="detail-section"><div className="detail-section-title">Sobre a conversa <ChevronDown size={14}/></div><p>{activeChat.kind==="group"?"Espaço de colaboração da equipa.":"Conversa privada da organização."}</p></div>
           <div className="detail-section"><div className="detail-section-title">Membros <span>{activeChat.members}</span></div>
             {(activeChat.kind==="group"?people.slice(0,3):people.filter(p=>p.name===activeChat.name).slice(0,1)).map(p=><div className="member-line" key={p.name}><Avatar name={p.name} color={p.color} size="xs" online={p.online}/><span>{p.name}<small>{p.role}</small></span><i className={p.online?"member-online":""}/></div>)}
-            <button className="text-action" onClick={()=>notify("Gestão de membros será ligada ao backend.")}><Plus size={14}/> Adicionar membro</button>
+            <button className="text-action" onClick={()=>setShowInvite(true)}><Plus size={14}/> Adicionar membro</button>
           </div>
           <div className="detail-section"><div className="detail-section-title">Ficheiros partilhados <span>0</span></div><div className="empty-files"><File size={19}/><span>Os ficheiros partilhados aparecem aqui.</span></div></div>
         </aside>
       </div>}
 
-      {tab==="people"&&<section className="content-page"><div className="page-heading"><div><span className="eyebrow">A EQUIPA</span><h1>Pessoas</h1><p>Encontra colegas e mantém a equipa ligada.</p></div><button className="primary-btn" onClick={()=>notify("Convites serão activados após o backend multiempresa.")}><Plus size={16}/> Convidar pessoa</button></div><div className="people-toolbar"><div className="search-field"><Search size={17}/><input value={searchPeople} onChange={e=>setSearchPeople(e.target.value)} placeholder="Pesquisar pessoas ou departamentos"/></div><span>{filteredPeople.length} pessoas visíveis</span></div><div className="people-grid">{filteredPeople.map(p=><article className="person-card" key={p.name}><div className="person-card-top"><Avatar name={p.name} color={p.color} size="xl" online={p.online}/><button className="icon-btn" onClick={()=>notify("Perfil de membro") }><MoreHorizontal size={18}/></button></div><h3>{p.name}</h3><p>{p.role}</p><div className="person-card-foot"><span>{p.dept}</span><i className={p.online?"online-label":""}>{p.online?"Online":"Offline"}</i></div><button className="outline-btn" onClick={()=>{const c=chats.find(x=>x.name===p.name);if(c)openChat(c.id);else{setNewType("direct");setNewTitle(p.name);setShowNew(true);}}}><MessageCircle size={15}/> Mensagem</button></article>)}</div></section>}
+      {tab==="people"&&<section className="content-page"><div className="page-heading"><div><span className="eyebrow">A EQUIPA</span><h1>Pessoas</h1><p>Encontra colegas e mantém a equipa ligada.</p></div><button className="primary-btn" onClick={()=>setShowInvite(true)}><Plus size={16}/> Convidar pessoa</button></div><div className="people-toolbar"><div className="search-field"><Search size={17}/><input value={searchPeople} onChange={e=>setSearchPeople(e.target.value)} placeholder="Pesquisar pessoas ou departamentos"/></div><span>{filteredPeople.length} pessoas visíveis{workspaceLoading?" · a sincronizar":""}</span></div><div className="people-grid">{filteredPeople.map(p=><article className="person-card" key={p.name}><div className="person-card-top"><Avatar name={p.name} color={p.color} size="xl" online={p.online}/><button className="icon-btn" onClick={()=>notify("Perfil de membro") }><MoreHorizontal size={18}/></button></div><h3>{p.name}</h3><p>{p.role}</p><div className="person-card-foot"><span>{p.dept}</span><i className={p.online?"online-label":""}>{p.online?"Online":"Offline"}</i></div><button className="outline-btn" onClick={()=>{const c=chats.find(x=>x.name===p.name);if(c)openChat(c.id);else{setNewType("direct");setNewTitle(p.name);setShowNew(true);}}}><MessageCircle size={15}/> Mensagem</button></article>)}</div></section>}
 
-      {tab==="departments"&&<section className="content-page"><div className="page-heading"><div><span className="eyebrow">ESTRUTURA</span><h1>Departamentos</h1><p>Organização clara, equipas alinhadas.</p></div><button className="primary-btn" onClick={()=>notify("A criação de departamentos será ligada ao backend.")}><Plus size={16}/> Novo departamento</button></div><div className="department-grid">{[["Operações","12 membros","#d8b45b"],["Produto","7 membros","#8b83e8"],["Financeiro","5 membros","#d49a67"],["Administração","4 membros","#d985a6"],["Tecnologia","6 membros","#6a9ed4"]].map(d=><article className="department-card" key={d[0]}><div className="department-icon" style={{"--dept-color":d[2]}}><BriefcaseBusiness size={20}/></div><h3>{d[0]}</h3><p>{d[1]}</p><div className="department-bottom"><span>Ver equipa <ChevronRight size={14}/></span><button className="icon-btn" onClick={()=>notify("Gestão de departamento") }><MoreHorizontal size={18}/></button></div></article>)}</div></section>}
+      {tab==="departments"&&<section className="content-page"><div className="page-heading"><div><span className="eyebrow">ESTRUTURA</span><h1>Departamentos</h1><p>Organização clara, equipas alinhadas.</p></div><button className="primary-btn" onClick={remoteMode?handleCreateDepartment:()=>notify("Inicia sessão para gerir departamentos.")}><Plus size={16}/> Novo departamento</button></div><div className="department-grid">{(remoteMode?departments.map(d=>[d.name,"Departamento","#d8b45b"]):[["Operações","12 membros","#d8b45b"],["Produto","7 membros","#8b83e8"],["Financeiro","5 membros","#d49a67"],["Administração","4 membros","#d985a6"],["Tecnologia","6 membros","#6a9ed4"]]).map(d=><article className="department-card" key={d[0]}><div className="department-icon" style={{"--dept-color":d[2]}}><BriefcaseBusiness size={20}/></div><h3>{d[0]}</h3><p>{d[1]}</p><div className="department-bottom"><span>Ver equipa <ChevronRight size={14}/></span><button className="icon-btn" onClick={()=>notify("Gestão de departamento") }><MoreHorizontal size={18}/></button></div></article>)}</div></section>}
 
       {tab==="files"&&<section className="content-page"><div className="page-heading"><div><span className="eyebrow">BIBLIOTECA</span><h1>Ficheiros</h1><p>Documentos partilhados da organização.</p></div><button className="primary-btn" onClick={()=>notify("O armazenamento privado será activado após validar as políticas Storage.")}><Upload size={16}/> Carregar ficheiro</button></div><div className="files-empty"><div><FileText size={30}/></div><h3>A tua biblioteca começa aqui</h3><p>Quando os membros partilharem documentos nas conversas, os ficheiros aparecerão nesta área.</p><span><ShieldCheck size={14}/> Armazenamento privado planeado</span></div></section>}
     </main>
@@ -271,9 +383,11 @@ function App() {
       <div className="modal-foot"><span>As preferências visuais são guardadas neste dispositivo.</span><button className="primary-btn" onClick={()=>setShowSettings(false)}>Concluído</button></div>
     </section></div>}
 
-    {showAuth&&<div className="modal-backdrop"><section className="auth-modal"><button className="icon-btn auth-close" onClick={()=>setShowAuth(false)}><X size={19}/></button><div className="auth-brand"><div className="brand-mark">F<span>.</span></div><span>FEI ACTIONS</span></div><h2>{authMode==="signup"?"Criar conta":"Bem-vindo de volta"}</h2><p>Entra no workspace empresarial com segurança.</p><form onSubmit={handleAuth}>{authMode==="signup"&&<label>Nome completo<input value={authName} onChange={e=>setAuthName(e.target.value)} required placeholder="O teu nome"/></label>}<label>Email empresarial<input type="email" value={authEmail} onChange={e=>setAuthEmail(e.target.value)} required placeholder="nome@empresa.com"/></label><label>Palavra-passe<input type="password" value={authPassword} onChange={e=>setAuthPassword(e.target.value)} required minLength={6} placeholder="Mínimo 6 caracteres"/></label>{authError&&<div className="auth-error">{authError}</div>}<button className="primary-btn auth-submit" disabled={authBusy}>{authBusy?"A processar...":authMode==="signup"?"Criar conta":"Iniciar sessão"}</button></form><button className="auth-switch" onClick={()=>{setAuthMode(authMode==="signup"?"signin":"signup");setAuthError("")}}>{authMode==="signup"?"Já tens conta? Iniciar sessão":"Ainda não tens conta? Criar conta"}</button></section></div>}
+    {showAuth&&<div className="modal-backdrop"><section className="auth-modal"><button className="icon-btn auth-close" onClick={()=>setShowAuth(false)}><X size={19}/></button><div className="auth-brand"><div className="brand-mark">F<span>.</span></div><span>FEI ACTIONS</span></div><h2>{authMode==="signup"?"Criar conta":"Bem-vindo de volta"}</h2><p>Entra no workspace empresarial com segurança.</p><form onSubmit={handleAuth}>{authMode==="signup"&&<label>Nome completo<input value={authName} onChange={e=>setAuthName(e.target.value)} required placeholder="O teu nome"/></label>}<label>Email empresarial<input type="email" value={authEmail} onChange={e=>setAuthEmail(e.target.value)} required placeholder="nome@empresa.com"/></label><label>Palavra-passe<input type="password" value={authPassword} onChange={e=>setAuthPassword(e.target.value)} required minLength={6} placeholder="Mínimo 6 caracteres"/></label><label>Código de convite (opcional)<input value={inviteCode} onChange={e=>setInviteCode(e.target.value)} placeholder="Cola o código recebido"/></label>{authError&&<div className="auth-error">{authError}</div>}<button className="primary-btn auth-submit" disabled={authBusy}>{authBusy?"A processar...":authMode==="signup"?"Criar conta":"Iniciar sessão"}</button></form><button className="auth-switch" onClick={()=>{setAuthMode(authMode==="signup"?"signin":"signup");setAuthError("")}}>{authMode==="signup"?"Já tens conta? Iniciar sessão":"Ainda não tens conta? Criar conta"}</button></section></div>}
 
-    {showNew&&<div className="modal-backdrop"><section className="new-modal"><div className="modal-head"><div><span className="eyebrow">COMEÇAR A COLABORAR</span><h2>Nova conversa</h2></div><button className="icon-btn" onClick={()=>setShowNew(false)}><X size={19}/></button></div><label>Tipo de conversa<select value={newType} onChange={e=>setNewType(e.target.value)}><option value="group">Grupo</option><option value="direct">Privada</option></select></label><label>{newType==="group"?"Nome do grupo":"Nome da pessoa"}<input value={newTitle} onChange={e=>setNewTitle(e.target.value)} placeholder={newType==="group"?"Ex.: Equipa de projecto":"Ex.: Marta Silva"}/></label><label>Departamento<select value={newDept} onChange={e=>setNewDept(e.target.value)}><option>Geral</option><option>Operações</option><option>Produto</option><option>Financeiro</option><option>Administração</option><option>Tecnologia</option></select></label><div className="new-modal-foot"><button className="outline-btn" onClick={()=>setShowNew(false)}>Cancelar</button><button className="primary-btn" disabled={!newTitle.trim()} onClick={createChat}><Plus size={15}/> Criar conversa</button></div><small className="local-warning">Esta criação é apenas local nesta pré-visualização.</small></section></div>}
+    {showCompanySetup&&<div className="modal-backdrop"><section className="new-modal"><div className="modal-head"><div><span className="eyebrow">CONFIGURAÇÃO INICIAL</span><h2>Criar empresa</h2></div><button className="icon-btn" onClick={()=>setShowCompanySetup(false)}><X size={19}/></button></div><p className="modal-description">Cria o primeiro espaço empresarial. O teu utilizador será o proprietário.</p><form onSubmit={handleCreateCompany}><label>Nome da empresa<input value={companyName} onChange={e=>{setCompanyName(e.target.value);setCompanySlug(e.target.value.toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,""))}} required minLength={2}/></label><label>Identificador<input value={companySlug} onChange={e=>setCompanySlug(e.target.value)} required pattern="[a-z0-9][a-z0-9-]{1,62}"/></label>{workspaceError&&<div className="auth-error">{workspaceError}</div>}<div className="new-modal-foot"><button type="submit" className="primary-btn" disabled={companyBusy}>{companyBusy?"A criar...":"Criar workspace"}</button></div></form></section></div>}
+    {showInvite&&<div className="modal-backdrop"><section className="new-modal"><div className="modal-head"><div><span className="eyebrow">EQUIPA</span><h2>Convidar pessoa</h2></div><button className="icon-btn" onClick={()=>{setShowInvite(false);setInviteToken("")}}><X size={19}/></button></div><form onSubmit={handleCreateInvite}><label>Email empresarial<input type="email" value={inviteEmail} onChange={e=>setInviteEmail(e.target.value)} required placeholder="colega@empresa.com"/></label><label>Papel<select value={inviteRole} onChange={e=>setInviteRole(e.target.value)}><option value="member">Membro</option><option value="manager">Gestor</option><option value="admin">Administrador</option></select></label><button type="submit" className="primary-btn" disabled={inviteBusy}>{inviteBusy?"A gerar convite...":"Gerar código de convite"}</button></form>{inviteToken&&<div className="invite-token"><small>Partilha este código com a pessoa convidada. Expira em 7 dias.</small><code>{inviteToken}</code><button className="outline-btn" onClick={()=>navigator.clipboard?.writeText(inviteToken).then(()=>notify("Código copiado."))}>Copiar código</button></div>}</section></div>}
+    {showNew&&<div className="modal-backdrop"><section className="new-modal"><div className="modal-head"><div><span className="eyebrow">COMEÇAR A COLABORAR</span><h2>Nova conversa</h2></div><button className="icon-btn" onClick={()=>setShowNew(false)}><X size={19}/></button></div><label>Tipo de conversa<select value={newType} onChange={e=>setNewType(e.target.value)}><option value="group">Grupo</option><option value="direct">Privada</option></select></label><label>{newType==="group"?"Nome do grupo":"Nome da pessoa"}<input value={newTitle} onChange={e=>setNewTitle(e.target.value)} placeholder={newType==="group"?"Ex.: Equipa de projecto":"Ex.: Marta Silva"}/></label><label>Departamento<select value={newDept} onChange={e=>setNewDept(e.target.value)}><option>Geral</option><option>Operações</option><option>Produto</option><option>Financeiro</option><option>Administração</option><option>Tecnologia</option></select></label>{remoteMode&&<div className="invite-member-list"><b>Participantes</b>{companyMembers.filter(m=>m.userId!==user?.id&&m.status==="active").map(m=><label key={m.userId}><input type="checkbox" checked={newMemberIds.includes(m.userId)} onChange={e=>setNewMemberIds(prev=>e.target.checked?[...prev,m.userId]:prev.filter(id=>id!==m.userId))}/>{m.name} · {m.role}</label>)}{companyMembers.filter(m=>m.userId!==user?.id&&m.status==="active").length===0&&<small>Convida primeiro os teus colegas na área Pessoas.</small>}</div>}<div className="new-modal-foot"><button className="outline-btn" onClick={()=>setShowNew(false)}>Cancelar</button><button className="primary-btn" disabled={!newTitle.trim()||(remoteMode&&!newMemberIds.length)} onClick={createChat}><Plus size={15}/> Criar conversa</button></div><small className="local-warning">Esta criação é apenas local nesta pré-visualização.</small></section></div>}
 
     {showProfile&&<div className="modal-backdrop profile-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setShowProfile(false)}}><section className="profile-modal"><button className="icon-btn profile-close" onClick={()=>setShowProfile(false)}><X size={18}/></button><Avatar name={user?.user_metadata?.full_name||"Kelson"} color={accent} size="xl"/><h3>{user?.user_metadata?.full_name||"Kelson"}</h3><p>{user?.email||"Administrador local"}</p><div className="profile-actions"><button onClick={()=>{setShowProfile(false);setShowSettings(true)}}><Settings size={16}/> Definições</button><button onClick={()=>{setShowProfile(false);setShowAuth(true)}}><LockKeyhole size={16}/> {user?"Conta":"Iniciar sessão"}</button><button onClick={logout}><LogOut size={16}/> Terminar sessão</button></div></section></div>}
 
