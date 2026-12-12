@@ -1,21 +1,22 @@
 # FEI Actions Company
 
-Workspace de comunicação empresarial multiempresa, com interface Black & Gold personalizável, PWA e preparação para Android.
+Aplicação de comunicação empresarial multiempresa, com identidade visual Black & Gold, fundo personalizável, PWA e empacotamento Android via Capacitor.
 
-## Estado desta versão
+## O que já está implementado
+- Interface React responsiva para Android e desktop.
+- Área de mensagens, pessoas, departamentos e ficheiros.
+- Preferências locais: tema escuro/claro/Midnight, cores de destaque, fundos Aurora/Grafite/Nebulosa e imagem própria.
+- Demonstração local para experimentar a interface sem credenciais.
+- Serviço Supabase separado para empresas, conversas, mensagens, departamentos, membros e Realtime.
+- Esquema multiempresa isolado com prefixo `fei_*` para coexistir com as tabelas legadas.
+- Workflow GitHub Actions que compila e publica um APK de debug como artefacto.
 
-A branch `app-foundation` contém agora a primeira implementação da interface React/Vite:
-- Workspace responsivo com navegação por mensagens, pessoas, departamentos e ficheiros.
-- Conversas locais de demonstração, criação de conversas e envio local de mensagens.
-- Personalização de tema escuro/claro/midnight, cor de destaque, fundos predefinidos e imagem própria.
-- Preferências e conversas de demonstração guardadas no dispositivo.
-- Formulário de autenticação Supabase preparado, usando apenas URL e chave pública.
-- Manifest e service worker para instalação PWA e cache básico do shell.
-- Configuração Capacitor e workflow GitHub Actions para gerar APK de debug.
+## Estado real
+O APK de debug já foi compilado com sucesso pelo GitHub Actions. A aplicação ainda não está pronta para uso empresarial real: o serviço Supabase precisa de configuração e a integração completa na interface, e a migração SQL segura ainda não foi aplicada ao projeto.
 
-**Atenção:** esta versão ainda é uma fundação de interface e não deve receber dados empresariais reais. As conversas de demonstração são locais; mensagens, convites, membros, anexos e departamentos ainda não estão ligados ao backend. O formulário Supabase Auth só funciona depois de configurar as variáveis públicas e validar os fluxos de autenticação. A migração multiempresa existente não foi aplicada.
+As conversas que aparecem sem backend configurado são dados de demonstração guardados no dispositivo. Não as uses para comunicações reais nem assumas que são sincronizadas entre utilizadores.
 
-## Desenvolvimento
+## Executar localmente
 
 ```bash
 npm install
@@ -23,24 +24,25 @@ cp .env.example .env.local
 npm run dev
 ```
 
-Preenche `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` com a URL e a chave publicável/anon do projeto Supabase. Nunca coloques uma chave `service_role` ou secret no frontend.
+Configura `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` com a URL do projeto e a chave publicável/anon do Supabase. Nunca uses `service_role`, secret keys ou tokens administrativos no frontend.
+
+## Banco de dados e segurança
+
+O projeto Supabase atual já tem tabelas e políticas legadas. A migração `supabase/migrations/0001_initial_multi_tenant.sql` usa nomes `fei_*` para não colidir com as tabelas antigas, mas ainda deve ser validada numa instância de staging e aplicada apenas depois de backup. Não aplicar cegamente em produção.
+
+A migração contém:
+- Empresas, perfis, membros, departamentos, conversas, participantes, mensagens, leituras, reações e convites.
+- RLS em todas as tabelas da aplicação.
+- RPCs para criação atómica de empresas e conversas e gestão restrita de membros.
+- Storage privado com validação do prefixo da empresa.
+- Proteção contra auto-entrada em conversas e auto-elevação de papel.
+
+Antes de produção, testar isolamento entre duas empresas, papéis, suspensão de membros, convites, anexos, Realtime e recuperação de conta.
 
 ## Android
 
-O workflow `.github/workflows/android-build.yml` constrói um APK de debug em GitHub Actions. O APK só deve ser distribuído depois de confirmar que o workflow terminou com sucesso e de testar a instalação e os fluxos num dispositivo real.
+O workflow `.github/workflows/android-build.yml` gera um APK de debug. Os APKs estão disponíveis em Actions > workflow run > Artifacts. Um APK de debug é adequado para testes, não é uma versão assinada para distribuição pública.
 
-## Segurança e backend
+## Primeira empresa
 
-O projeto Supabase de destino já contém tabelas e políticas legadas. A migração `0001_initial_multi_tenant.sql` é apenas uma proposta inicial e precisa de reconciliação e revisão de RLS antes de qualquer aplicação. Não executar essa migração diretamente na base atual.
-
-Antes de produção:
-1. Fazer backup e mapear o esquema legado.
-2. Corrigir as lacunas de autorização e integridade da proposta SQL.
-3. Testar isolamento entre duas empresas e todos os papéis.
-4. Implementar criação atómica de empresa/conversa, convites e gestão de membros.
-5. Ligar mensagens, leituras, reações, pesquisa, anexos privados e realtime.
-6. Fazer testes de segurança, acessibilidade e desempenho Android/desktop.
-
-## Multiempresa
-
-A primeira organização será **FEI Actions**. A arquitetura deve permitir outras empresas sem partilha acidental de dados.
+A primeira organização será **FEI Actions**. O modelo suporta empresas adicionais sem partilha de dados entre tenants.
