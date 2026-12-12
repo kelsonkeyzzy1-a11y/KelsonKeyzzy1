@@ -151,3 +151,64 @@ export async function acceptCompanyInvite(token) {
   if (error) throw error;
   return data;
 }
+
+export async function editCompanyMessage(messageId, body) {
+  const client = requireClient();
+  const { error } = await client.rpc("fei_edit_message", {
+    p_message_id: messageId,
+    p_body: body.trim()
+  });
+  if (error) throw error;
+}
+
+export async function deleteCompanyMessage(messageId) {
+  const client = requireClient();
+  const { error } = await client.rpc("fei_delete_message", { p_message_id: messageId });
+  if (error) throw error;
+}
+
+export async function uploadCompanyAttachment({ companyId, conversationId, file }) {
+  const client = requireClient();
+  if (!file || file.size < 1 || file.size > 5 * 1024 * 1024) {
+    throw new Error("O ficheiro deve ter entre 1 byte e 5 MB.");
+  }
+  const safeName = file.name.replace(/[^a-zA-Z0-9._-]+/g, "_").slice(-120) || "anexo";
+  const path = `${companyId}/${conversationId}/${crypto.randomUUID()}-${safeName}`;
+  const { data: { user }, error: userError } = await client.auth.getUser();
+  if (userError) throw userError;
+  if (!user) throw new Error("Inicia sessão para enviar anexos.");
+
+  const { error: uploadError } = await client.storage
+    .from("fei-company-files")
+    .upload(path, file, { upsert: false, contentType: file.type || "application/octet-stream" });
+  if (uploadError) throw uploadError;
+
+  let message;
+  try {
+    message = await sendCompanyMessage({
+      companyId,
+      conversationId,
+      body: `📎 ${file.name}`
+    });
+    const { error: metadataError } = await client.from("fei_attachments").insert({
+      company_id: companyId,
+      conversation_id: conversationId,
+      message_id: message.id,
+      uploaded_by: user.id,
+      storage_path: path,
+      file_name: file.name,
+      mime_type: file.type || "application/octet-stream",
+      size_bytes: file.size
+    });
+    if (metadataError) throw metadataError;
+  } catch (error) {
+    await client.storage.from("fei-company-files").remove([path]);
+    throw error;
+  }
+
+  const { data: signed, error: signedError } = await client.storage
+    .from("fei-company-files")
+    .createSignedUrl(path, 3600);
+  if (signedError) throw signedError;
+  return { ...message, attachment: { name: file.name, size: file.size, url: signed.signedUrl } };
+}
