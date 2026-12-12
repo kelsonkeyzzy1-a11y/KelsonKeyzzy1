@@ -48,12 +48,26 @@ export async function listConversationMessages(conversationId) {
   const client = requireClient();
   const { data, error } = await client
     .from("fei_messages")
-    .select("id,conversation_id,sender_id,body,reply_to_id,edited_at,deleted_at,created_at")
+    .select("id,conversation_id,sender_id,body,reply_to_id,edited_at,deleted_at,created_at,fei_attachments(id,file_name,mime_type,size_bytes,storage_path)")
     .eq("conversation_id", conversationId)
     .order("created_at", { ascending: true })
     .limit(200);
   if (error) throw error;
-  return data ?? [];
+  return Promise.all((data ?? []).map(async (message) => {
+    const attachment = message.fei_attachments?.[0];
+    if (!attachment) return message;
+    const { data: signed } = await client.storage
+      .from("fei-company-files")
+      .createSignedUrl(attachment.storage_path, 3600);
+    return {
+      ...message,
+      attachment: {
+        name: attachment.file_name,
+        size: attachment.size_bytes,
+        url: signed?.signedUrl || ""
+      }
+    };
+  }));
 }
 
 export async function createConversation({ companyId, type, title, memberIds = [] }) {
