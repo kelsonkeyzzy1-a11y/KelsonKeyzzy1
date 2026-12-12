@@ -5,6 +5,13 @@ function requireClient() {
   return supabase;
 }
 
+export async function isPlatformOwner() {
+  const client = requireClient();
+  const { data, error } = await client.rpc("fei_is_platform_owner");
+  if (error) throw error;
+  return data === true;
+}
+
 export async function listCompanies() {
   const client = requireClient();
   const { data, error } = await client
