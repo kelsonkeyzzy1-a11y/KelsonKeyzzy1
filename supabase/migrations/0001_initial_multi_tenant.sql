@@ -16,14 +16,14 @@ create table public.fei_profiles (
 create or replace function public.fei_handle_new_user()
 returns trigger language plpgsql security definer
 set search_path = ''
-as $
+as $$
 begin
   insert into public.fei_profiles(id,display_name)
   values(new.id,coalesce(new.raw_user_meta_data->>'full_name',''))
   on conflict(id) do update set display_name=excluded.display_name;
   return new;
 end;
-$;
+$$;
 
 insert into public.fei_profiles(id,display_name)
 select id,coalesce(raw_user_meta_data->>'full_name','') from auth.users
