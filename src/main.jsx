@@ -217,33 +217,55 @@ function App() {
   const filteredChats = useMemo(()=>chats.filter(c=>c.name.toLowerCase().includes(query.toLowerCase()) || c.preview.toLowerCase().includes(query.toLowerCase())),[chats,query]);
   const visiblePeople = remoteMode ? companyMembers : people;
   const filteredPeople = visiblePeople.filter(p=>(p.name||"").toLowerCase().includes(searchPeople.toLowerCase()) || (p.dept||"").toLowerCase().includes(searchPeople.toLowerCase()));
+  const notify = (s)=>setToast(s);
   const sendMessage = async (e) => {
     e?.preventDefault();
     const text = draft.trim();
-    if(!text) return;
-    const msg = {id:Date.now(),by:user?.user_metadata?.full_name || "Kelson",initials:user?.user_metadata?.full_name ? initials(user.user_metadata.full_name) : "K",text,time:new Date().toLocaleTimeString("pt-AO",{hour:"2-digit",minute:"2-digit"}),mine:true,read:false,reply:replyTo?.text};
-    setChats(prev=>prev.map(c=>c.id===active?{...c,messages:[...c.messages,msg],preview:text,time:"Agora",unread:0}:c));
+    if(!text || !activeChat.id) return;
+    if(remoteMode) {
+      try {
+        const saved=await sendCompanyMessage({companyId:activeCompanyId,conversationId:activeChat.id,body:text,replyToId:replyTo?.id||null});
+        const msg={id:saved.id,by:"Tu",initials:initials(user?.user_metadata?.full_name||user?.email||"Tu"),text:saved.body,time:new Date(saved.created_at).toLocaleTimeString("pt-AO",{hour:"2-digit",minute:"2-digit"}),mine:true,read:false,reply:replyTo?.text};
+        setChats(prev=>prev.map(c=>c.id===active?{...c,messages:[...c.messages,msg],preview:text,time:"Agora",unread:0}:c));
+      } catch(err) { notify(err.message||"Falha ao enviar mensagem."); return; }
+    } else {
+      const msg = {id:Date.now(),by:user?.user_metadata?.full_name || "Kelson",initials:user?.user_metadata?.full_name ? initials(user.user_metadata.full_name) : "K",text,time:new Date().toLocaleTimeString("pt-AO",{hour:"2-digit",minute:"2-digit"}),mine:true,read:false,reply:replyTo?.text};
+      setChats(prev=>prev.map(c=>c.id===active?{...c,messages:[...c.messages,msg],preview:text,time:"Agora",unread:0}:c));
+    }
     setDraft(""); setReplyTo(null);
   };
   const openChat = (id) => { setActive(id); setTab("messages"); setMobileChat(true); setIsMobileMenu(false); setChats(prev=>prev.map(c=>c.id===id?{...c,unread:0}:c)); };
-  const createChat = () => {
+  const createChat = async () => {
     if(!newTitle.trim()) return;
+    if(remoteMode) {
+      if(!newMemberIds.length) { notify("Selecciona pelo menos um colega para participar."); return; }
+      try {
+        const id=await createRemoteConversation({companyId:activeCompanyId,type:newType,title:newTitle,memberIds:newMemberIds});
+        await refreshWorkspace(activeCompanyId);
+        setActive(id); setNewTitle(""); setNewMemberIds([]); setShowNew(false); setMobileChat(true);
+        notify("Conversa criada e participantes adicionados.");
+      } catch(err) { notify(err.message||"Não foi possível criar a conversa."); }
+      return;
+    }
     const id = "local-"+Date.now();
     setChats(prev=>[{id,name:newTitle.trim(),kind:newType,members:newType==="group"?3:2,dept:newDept,unread:0,online:0,color:accent,preview:"Conversa criada agora",time:"Agora",messages:[]} ,...prev]);
-    setActive(id); setNewTitle(""); setShowNew(false); setMobileChat(true); setToast("Conversa criada neste dispositivo.");
+    setActive(id); setNewTitle(""); setShowNew(false); setMobileChat(true); notify("Conversa criada neste dispositivo.");
   };
-  const notify = (s)=>setToast(s);
   const handleAuth = async (e) => {
     e.preventDefault(); setAuthError("");
-    if(!supabase){setAuthError("O Supabase ainda não está configurado. Adicione as variáveis públicas no deploy.");return;}
+    if(!supabase){setAuthError("O Supabase não está configurado.");return;}
     setAuthBusy(true);
     try {
       const result = authMode==="signup"
         ? await supabase.auth.signUp({email:authEmail,password:authPassword,options:{data:{full_name:authName}}})
         : await supabase.auth.signInWithPassword({email:authEmail,password:authPassword});
       if(result.error) throw result.error;
-      if(authMode==="signup" && !result.data.session) setAuthError("Conta criada. Confirme o email para iniciar sessão.");
-      else {setShowAuth(false);notify("Sessão iniciada.");}
+      if(authMode==="signup" && !result.data.session) {
+        setAuthError("Conta criada. Confirma o email e depois inicia sessão.");
+      } else {
+        if(inviteCode.trim()) { await acceptCompanyInvite(inviteCode.trim()); setInviteCode(""); }
+        setShowAuth(false); notify("Sessão iniciada.");
+      }
     } catch(err){setAuthError(err.message || "Não foi possível autenticar.");}
     finally{setAuthBusy(false);}
   };
@@ -364,7 +386,7 @@ function App() {
         </aside>
       </div>}
 
-      {tab==="people"&&<section className="content-page"><div className="page-heading"><div><span className="eyebrow">A EQUIPA</span><h1>Pessoas</h1><p>Encontra colegas e mantém a equipa ligada.</p></div><button className="primary-btn" onClick={()=>setShowInvite(true)}><Plus size={16}/> Convidar pessoa</button></div><div className="people-toolbar"><div className="search-field"><Search size={17}/><input value={searchPeople} onChange={e=>setSearchPeople(e.target.value)} placeholder="Pesquisar pessoas ou departamentos"/></div><span>{filteredPeople.length} pessoas visíveis{workspaceLoading?" · a sincronizar":""}</span></div><div className="people-grid">{filteredPeople.map(p=><article className="person-card" key={p.name}><div className="person-card-top"><Avatar name={p.name} color={p.color} size="xl" online={p.online}/><button className="icon-btn" onClick={()=>notify("Perfil de membro") }><MoreHorizontal size={18}/></button></div><h3>{p.name}</h3><p>{p.role}</p><div className="person-card-foot"><span>{p.dept}</span><i className={p.online?"online-label":""}>{p.online?"Online":"Offline"}</i></div><button className="outline-btn" onClick={()=>{const c=chats.find(x=>x.name===p.name);if(c)openChat(c.id);else{setNewType("direct");setNewTitle(p.name);setShowNew(true);}}}><MessageCircle size={15}/> Mensagem</button></article>)}</div></section>}
+      {tab==="people"&&<section className="content-page"><div className="page-heading"><div><span className="eyebrow">A EQUIPA</span><h1>Pessoas</h1><p>Encontra colegas e mantém a equipa ligada.</p></div><button className="primary-btn" onClick={()=>setShowInvite(true)}><Plus size={16}/> Convidar pessoa</button></div><div className="people-toolbar"><div className="search-field"><Search size={17}/><input value={searchPeople} onChange={e=>setSearchPeople(e.target.value)} placeholder="Pesquisar pessoas ou departamentos"/></div><span>{filteredPeople.length} pessoas visíveis{workspaceLoading?" · a sincronizar":""}</span></div><div className="people-grid">{filteredPeople.map(p=><article className="person-card" key={p.name}><div className="person-card-top"><Avatar name={p.name} color={p.color} size="xl" online={p.online}/><button className="icon-btn" onClick={()=>notify("Perfil de membro") }><MoreHorizontal size={18}/></button></div><h3>{p.name}</h3><p>{p.role}</p><div className="person-card-foot"><span>{p.dept}</span><i className={p.online?"online-label":""}>{p.online?"Online":"Offline"}</i></div><button className="outline-btn" onClick={()=>{const c=chats.find(x=>x.name===p.name);if(c)openChat(c.id);else{setNewType("direct");setNewTitle(p.name);setNewMemberIds(p.userId?[p.userId]:[]);setShowNew(true);}}}><MessageCircle size={15}/> Mensagem</button></article>)}</div></section>}
 
       {tab==="departments"&&<section className="content-page"><div className="page-heading"><div><span className="eyebrow">ESTRUTURA</span><h1>Departamentos</h1><p>Organização clara, equipas alinhadas.</p></div><button className="primary-btn" onClick={remoteMode?handleCreateDepartment:()=>notify("Inicia sessão para gerir departamentos.")}><Plus size={16}/> Novo departamento</button></div><div className="department-grid">{(remoteMode?departments.map(d=>[d.name,"Departamento","#d8b45b"]):[["Operações","12 membros","#d8b45b"],["Produto","7 membros","#8b83e8"],["Financeiro","5 membros","#d49a67"],["Administração","4 membros","#d985a6"],["Tecnologia","6 membros","#6a9ed4"]]).map(d=><article className="department-card" key={d[0]}><div className="department-icon" style={{"--dept-color":d[2]}}><BriefcaseBusiness size={20}/></div><h3>{d[0]}</h3><p>{d[1]}</p><div className="department-bottom"><span>Ver equipa <ChevronRight size={14}/></span><button className="icon-btn" onClick={()=>notify("Gestão de departamento") }><MoreHorizontal size={18}/></button></div></article>)}</div></section>}
 
