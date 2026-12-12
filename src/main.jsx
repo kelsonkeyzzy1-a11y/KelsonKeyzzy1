@@ -283,4 +283,4 @@ function App() {
   </div>;
 }
 
-createRoot(document.getElementById("root")).render(<App/>);
+createRoot(document.getElementById("root")).render(<App/>);\n\nif ("serviceWorker" in navigator && import.meta.env.PROD) {\n  window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));\n}
