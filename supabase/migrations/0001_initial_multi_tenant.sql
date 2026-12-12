@@ -235,7 +235,7 @@ create or replace function public.fei_create_invite(
 )
 returns text language plpgsql security definer
 set search_path = ''
-as $
+as $$
 declare
   v_actor_role text;
   v_token text := encode(gen_random_bytes(32),'hex');
@@ -245,7 +245,7 @@ begin
   if v_actor_role is null or v_actor_role not in ('owner','admin') then raise exception 'Insufficient permissions'; end if;
   if p_role not in ('admin','manager','member') then raise exception 'Invalid invite role'; end if;
   if v_actor_role='admin' and p_role='admin' then raise exception 'Only owner can invite admins'; end if;
-  if coalesce(p_email,'') !~* '^[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}
+  if coalesce(p_email,'') !~* '^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}
   p_company_id uuid,p_user_id uuid,p_status text
 )
 returns void language plpgsql security definer
@@ -411,12 +411,12 @@ commit;
   values(p_company_id,lower(trim(p_email)),p_role,encode(digest(v_token,'sha256'),'hex'),auth.uid(),now()+interval '7 days');
   return v_token;
 end;
-$;
+$$;
 
 create or replace function public.fei_accept_invite(p_token text)
 returns uuid language plpgsql security definer
 set search_path = ''
-as $
+as $$
 declare
   v_user uuid := auth.uid();
   v_email text := lower(coalesce(auth.jwt()->>'email',''));
@@ -439,7 +439,7 @@ begin
   update public.fei_company_invites set accepted_at=now() where id=v_invite.id;
   return v_invite.company_id;
 end;
-$;
+$$;
 
 create or replace function public.fei_set_member_status(
   p_company_id uuid,p_user_id uuid,p_status text
