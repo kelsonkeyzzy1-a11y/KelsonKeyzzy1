@@ -1,55 +1,59 @@
 # Arquitetura FEI Actions Company
 
 ## Princípios
-
-1. Multi-tenant desde a primeira migração.
-2. Isolamento de dados no PostgreSQL com Row Level Security (RLS), não apenas na interface.
+1. Multiempresa desde a primeira migração.
+2. Isolamento de dados no PostgreSQL com RLS, não apenas na interface.
 3. Identidade autenticada via Supabase Auth.
 4. Nenhum segredo administrativo no cliente.
-5. Operações multi-registo devem ser atómicas no backend.
-6. A primeira empresa é FEI Actions, mas o produto suporta outras empresas sem alterações estruturais.
+5. Operações multi-registo atómicas no backend.
+6. Primeira empresa FEI Actions; suporte a tenants independentes.
+
+## Aplicação cliente
+- React 19 + Vite.
+- Design system próprio Black & Gold, responsivo.
+- PWA com manifest e cache de shell.
+- Capacitor para empacotamento Android.
+- Preferências de aparência e fundo guardadas localmente.
+- Modo de demonstração local claramente separado do backend real.
 
 ## Domínios
-
-- **Identidade:** utilizadores Auth e perfis globais.
-- **Empresas:** tenants, membros, papéis, departamentos e convites.
-- **Mensagens:** conversas, participantes, mensagens, leituras e reações.
-- **Ficheiros:** bucket privado com autorização baseada na empresa e na conversa.
+- Identidade: Supabase Auth e perfis globais.
+- Empresas: tenants, membros, papéis, departamentos e convites.
+- Mensagens: conversas, participantes, mensagens, leituras e reações.
+- Ficheiros: bucket privado com autorização baseada na empresa e na conversa.
 
 ## Modelo de autorização
+- owner: controlo da empresa e gestão de administradores.
+- admin: gestão operacional da empresa.
+- manager: gestão operacional limitada aos departamentos/conversas autorizados.
+- member: participação normal.
+- Estados: invited, active, suspended.
+- A autorização deriva de registos internos protegidos, nunca de metadados editáveis pelo utilizador.
 
-- `owner`: controlo total da empresa e gestão de administradores.
-- `admin`: gestão operacional da empresa, membros e departamentos.
-- `manager`: gestão operacional limitada aos departamentos/conversas autorizados.
-- `member`: participação normal em conversas e mensagens.
-- Estados de membro: `invited`, `active`, `suspended`.
+## Estado de implementação
+- Interface React/Vite: primeira versão implementada na branch `app-foundation`.
+- Tema e fundo personalizáveis: implementados localmente.
+- Autenticação Supabase: formulário preparado, requer configuração e teste.
+- Mensagens, convites, gestão real de membros, Storage e Realtime: por integrar.
+- Esquema SQL multiempresa: proposta não aplicada; requer revisão de segurança.
+- APK: workflow de build preparado, ainda não executado/verificado.
 
-O papel nunca deve ser aceite a partir de metadados editáveis pelo próprio utilizador. A autorização deriva de registos internos protegidos e de funções SQL cuidadosamente limitadas.
+## Riscos que bloqueiam a migração atual
+A migração inicial não deve ser aplicada sem corrigir:
+- Política de inserção em conversation_members que permite auto-entrada em conversas.
+- Possível auto-elevação de papel em company_members.
+- Falta de operação atómica para criar conversa e inserir participantes.
+- Integridade de reply_to_id entre empresas/conversas.
+- Validação de membership nas políticas de reads e reactions.
+- Restrições e validação de paths nas políticas de Storage.
+- Auditoria das funções SECURITY DEFINER e grants.
+- Conflitos com tabelas e políticas legadas já existentes no projeto.
 
-## Isolamento multiempresa
-
-Cada registo empresarial contém `company_id`. As políticas RLS verificam que o utilizador autenticado tem adesão ativa à empresa correspondente. Participantes de conversas também são verificados na mesma empresa.
-
-## Ficheiros
-
-Bucket privado `company-files`. Os caminhos devem incluir o identificador da empresa e a aplicação deve validar a associação ativa e o acesso à conversa. Não usar URLs públicas para anexos empresariais.
-
-## Sequência de entrega
-
-1. Rever migração e testar em projeto Supabase descartável.
-2. Aplicar migração versionada ao projeto de destino após confirmação do estado e backup.
-3. Validar RLS com utilizadores de duas empresas diferentes e papéis distintos.
-4. Implementar onboarding/convites e criação atómica da primeira empresa.
-5. Implementar interface Black & Gold responsiva.
-6. Implementar mensagens, anexos e realtime.
-7. Testes de segurança, acessibilidade e desempenho em Android e desktop.
-8. Publicar PWA por HTTPS.
-
-## Critérios mínimos antes de produção
-
-- Um utilizador da empresa A não consegue ler ou alterar dados da empresa B.
-- Um membro suspenso perde acesso imediatamente.
-- Um membro não consegue atribuir a si próprio papéis superiores.
-- Um utilizador não consegue aceder a anexos de outra empresa.
-- Operações de criação de conversa e participantes são atómicas.
-- Todas as tabelas expostas têm RLS ativa e políticas verificadas.
+## Critérios antes de produção
+- Utilizador da empresa A não lê nem altera dados da empresa B.
+- Membro suspenso perde acesso.
+- Membro não se promove a papel superior.
+- Anexos privados são inacessíveis fora da empresa/conversa.
+- Criação de conversa e participantes é atómica.
+- Todas as tabelas expostas têm RLS e políticas verificadas.
+- Fluxos testados em dois tenants e todos os papéis.
