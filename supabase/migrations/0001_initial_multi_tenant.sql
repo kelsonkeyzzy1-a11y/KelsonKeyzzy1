@@ -51,7 +51,7 @@ create table public.fei_company_members (
   primary key (company_id,user_id)
 );
 
-create table public.fei_departments (
+alter table public.fei_company_members\n  add constraint fei_company_members_profile_fk\n  foreign key(user_id) references public.fei_profiles(id) on delete cascade;\n\ncreate table public.fei_departments (
   id uuid primary key default gen_random_uuid(),
   company_id uuid not null references public.fei_companies(id) on delete cascade,
   name text not null check (length(trim(name)) between 1 and 100),
