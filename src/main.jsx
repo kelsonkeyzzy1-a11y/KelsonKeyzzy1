@@ -123,8 +123,9 @@ function App() {
   const activeChat = chats.find(c=>c.id===active) || chats[0] || {id:"",name:"Sem conversas",kind:"group",members:0,dept:"",color:accent,online:0,messages:[],preview:"",time:""};
   const activeCompany = companies.find(c=>c.id===activeCompanyId);
 
-  const refreshWorkspace = async (companyIdOverride="") => {
-    if(!supabase || !user) return;
+  const refreshWorkspace = async (companyIdOverride="", userOverride=user) => {
+    const currentUser=userOverride;
+    if(!supabase || !currentUser) return;
     setWorkspaceLoading(true); setWorkspaceError("");
     try {
       const companyRows = await listCompanies();
@@ -147,11 +148,11 @@ function App() {
           preview:rows.at(-1)?.body || "Sem mensagens ainda",
           time:new Date(c.updated_at).toLocaleDateString("pt-AO"),
           messages:rows.map(m=>({
-            id:m.id, by:m.sender_id===user.id?"Tu":(memberRows.find(x=>x.user_id===m.sender_id)?.fei_profiles?.display_name||"Membro"),
-            initials:m.sender_id===user.id?initials(user.user_metadata?.full_name||user.email||"Tu"):"M",
+            id:m.id, by:m.sender_id===currentUser.id?"Tu":(memberRows.find(x=>x.user_id===m.sender_id)?.fei_profiles?.display_name||"Membro"),
+            initials:m.sender_id===currentUser.id?initials(currentUser.user_metadata?.full_name||currentUser.email||"Tu"):"M",
             text:m.deleted_at?"Mensagem eliminada":(m.attachment?"":m.body), attachment:m.attachment||null,
             time:new Date(m.created_at).toLocaleTimeString("pt-AO",{hour:"2-digit",minute:"2-digit"}),
-            mine:m.sender_id===user.id, read:false, reply:null, replyToId:m.reply_to_id
+            mine:m.sender_id===currentUser.id, read:false, reply:null, replyToId:m.reply_to_id
           }))
         };
       }));
@@ -204,10 +205,10 @@ function App() {
     catch(err) { notify(err.message||"Não foi possível criar o departamento."); }
   };
 
-  useEffect(()=>{ localStorage.setItem("fei-actions-chats",JSON.stringify(chats)); },[chats]);
+  useEffect(()=>{ if(!user&&!remoteMode) localStorage.setItem("fei-actions-chats",JSON.stringify(chats)); },[chats,user,remoteMode]);
   useEffect(()=>{ localStorage.setItem("fei-actions-prefs",JSON.stringify({theme,accent,wallpaper,wallpaperMode,glass})); },[theme,accent,wallpaper,wallpaperMode,glass]);
-  useEffect(()=>{ if(!supabase) return; supabase.auth.getSession().then(({data})=>setUser(data.session?.user||null)); const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>setUser(session?.user||null)); return ()=>subscription.unsubscribe(); },[]);
-  useEffect(()=>{ if(user&&supabase) refreshWorkspace(); else {setRemoteMode(false);setCompanies([]);setActiveCompanyId("");} },[user]);
+  useEffect(()=>{ if(!supabase) return; supabase.auth.getSession().then(({data})=>setUser(data.session?.user||null)); const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{setUser(session?.user||null);if(!session){setRemoteMode(false);setChats(seedChats);setActive("general");}}); return ()=>subscription.unsubscribe(); },[]);
+  useEffect(()=>{ if(user&&supabase) refreshWorkspace("",user); else {setRemoteMode(false);setCompanies([]);setActiveCompanyId("");setChats(seedChats);setActive("general");} },[user]);
   useEffect(()=>{ if(!remoteMode || !activeChat.id) return; const channel=subscribeToConversation(activeChat.id,(row)=>{
     const msg={id:row.id,by:row.sender_id===user?.id?"Tu":"Membro",initials:row.sender_id===user?.id?"K":"M",text:row.body,time:new Date(row.created_at).toLocaleTimeString("pt-AO",{hour:"2-digit",minute:"2-digit"}),mine:row.sender_id===user?.id,read:false};
     setChats(prev=>prev.map(c=>c.id===activeChat.id && !c.messages.some(m=>m.id===row.id)?{...c,messages:[...c.messages,msg],preview:row.body,time:"Agora"}:c));
@@ -265,12 +266,14 @@ function App() {
         setAuthError("Conta criada. Confirma o email e depois inicia sessão.");
       } else {
         if(inviteCode.trim()) { await acceptCompanyInvite(inviteCode.trim()); setInviteCode(""); }
+        setUser(result.data.user);
         setShowAuth(false); notify("Sessão iniciada.");
+        await refreshWorkspace("",result.data.user);
       }
     } catch(err){setAuthError(err.message || "Não foi possível autenticar.");}
     finally{setAuthBusy(false);}
   };
-  const logout = async()=>{ if(supabase) await supabase.auth.signOut(); setUser(null);setShowProfile(false);notify("Sessão terminada."); };
+  const logout = async()=>{ if(supabase) await supabase.auth.signOut(); setChats(seedChats);setActive("general");setRemoteMode(false);setUser(null);setShowProfile(false);notify("Sessão terminada."); };
   const setWallpaperFile = (file) => {
     if(!file) return;
     if(!file.type.startsWith("image/")){notify("Escolha um ficheiro de imagem.");return;}
