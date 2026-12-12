@@ -57,8 +57,9 @@ Migrações versionadas em `supabase/migrations/`:
 6. Correcção da aceitação de convites.
 7. Reforço das funções administrativas legadas.
 8. Migração dos helpers de RLS para o schema não exposto `private`.
+9. Índices para chaves estrangeiras e optimização das políticas RLS.
 
-As migrações 0001 a 0008 foram aplicadas no projecto Supabase conectado. O esquema antigo foi preservado. O advisor ainda assinala avisos para RPCs SECURITY DEFINER que são intencionalmente chamadas pela aplicação autenticada; não há execução anónima dessas RPCs. As funções administrativas legadas `approve` e `reject` já não podem ser executadas por utilizadores autenticados.
+As migrações 0001 a 0009 foram aplicadas no projecto Supabase conectado. O esquema antigo foi preservado. O advisor ainda assinala avisos para RPCs SECURITY DEFINER que são intencionalmente chamadas pela aplicação autenticada; não há execução anónima dessas RPCs. As funções administrativas legadas `approve` e `reject` já não podem ser executadas por utilizadores autenticados.
 
 ## Android
 
