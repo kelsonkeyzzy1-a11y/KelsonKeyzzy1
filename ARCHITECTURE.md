@@ -42,7 +42,7 @@ As tabelas da aplicação usam o prefixo `fei_*` para coexistir com o esquema le
 - Ainda pendente: validação ponta a ponta em dispositivo real, estados de leitura, reacções, pesquisa completa, notificações push, chamadas, sincronização offline e UI administrativa de papéis.
 
 ## Migrações aplicadas
-`0001_initial_multi_tenant.sql` até `0010_storage_uploader_scoping.sql`. As migrações são aditivas e não removem as tabelas legadas. As funções mutáveis antigas `approve` e `reject` foram bloqueadas para chamadas de clientes.
+`0001_initial_multi_tenant.sql` até `0011_explicit_table_grants.sql`. As migrações são aditivas e não removem as tabelas legadas. As funções mutáveis antigas `approve` e `reject` foram bloqueadas para chamadas de clientes.
 
 ## Critérios antes de produção
 - Testar duas empresas e contas independentes.
