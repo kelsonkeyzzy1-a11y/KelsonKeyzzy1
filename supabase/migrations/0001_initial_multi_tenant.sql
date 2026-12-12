@@ -49,7 +49,7 @@ alter table public.company_members
   add constraint company_members_department_fk
   foreign key (company_id, department_id)
   references public.departments(company_id, id)
-  on delete set null;
+  on delete set null (department_id);
 
 create table public.company_invites (
   id uuid primary key default gen_random_uuid(),
