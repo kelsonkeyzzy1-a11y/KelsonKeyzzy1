@@ -277,9 +277,29 @@ function App() {
   const logout = async()=>{ if(supabase) await supabase.auth.signOut(); setChats(seedChats);setActive("general");setRemoteMode(false);setUser(null);setShowProfile(false);notify("Sessão terminada."); };
   const setWallpaperFile = (file) => {
     if(!file) return;
-    if(!file.type.startsWith("image/")){notify("Escolha um ficheiro de imagem.");return;}
-    if(file.size>5*1024*1024){notify("A imagem deve ter menos de 5 MB.");return;}
-    const reader=new FileReader(); reader.onload=()=>{setWallpaper(String(reader.result));setWallpaperMode("custom");notify("Fundo personalizado aplicado.");};reader.readAsDataURL(file);
+    if(!file.type.startsWith("image/")){notify("Escolhe um ficheiro de imagem.");return;}
+    if(file.size>10*1024*1024){notify("A imagem original deve ter menos de 10 MB.");return;}
+    const reader=new FileReader();
+    reader.onerror=()=>notify("Não foi possível ler a imagem.");
+    reader.onload=()=>{
+      const image=new window.Image();
+      image.onerror=()=>notify("A imagem não pôde ser processada.");
+      image.onload=()=>{
+        const scale=Math.min(1,1600/Math.max(image.width,image.height));
+        const width=Math.max(1,Math.round(image.width*scale));
+        const height=Math.max(1,Math.round(image.height*scale));
+        const canvas=document.createElement("canvas");
+        canvas.width=width; canvas.height=height;
+        const context=canvas.getContext("2d");
+        if(!context){notify("Este dispositivo não conseguiu processar a imagem.");return;}
+        context.drawImage(image,0,0,width,height);
+        const compressed=canvas.toDataURL("image/jpeg",0.78);
+        if(compressed.length>4_000_000){notify("A imagem continua demasiado pesada. Escolhe uma imagem mais pequena.");return;}
+        setWallpaper(compressed);setWallpaperMode("custom");notify("Fundo personalizado aplicado.");
+      };
+      image.src=String(reader.result);
+    };
+    reader.readAsDataURL(file);
   };
   const clearWallpaper=()=>{setWallpaper("");setWallpaperMode("aurora");notify("Fundo original restaurado.");};
   const addAttachment=async(file)=>{
