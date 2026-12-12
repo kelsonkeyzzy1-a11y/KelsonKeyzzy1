@@ -168,6 +168,7 @@ function App() {
       setShowCompanySetup(false);
     } catch(err) {
       setWorkspaceError(err.message||"Falha ao carregar o workspace.");
+      setChats([]); setActive("");
       setRemoteMode(false);
       setToast("Backend: "+(err.message||"não foi possível carregar os dados."));
     } finally { setWorkspaceLoading(false); }
