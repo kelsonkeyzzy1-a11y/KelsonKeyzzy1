@@ -13,6 +13,26 @@ create table public.fei_profiles (
   updated_at timestamptz not null default now()
 );
 
+create or replace function public.fei_handle_new_user()
+returns trigger language plpgsql security definer
+set search_path = ''
+as $
+begin
+  insert into public.fei_profiles(id,display_name)
+  values(new.id,coalesce(new.raw_user_meta_data->>'full_name',''))
+  on conflict(id) do update set display_name=excluded.display_name;
+  return new;
+end;
+$;
+
+insert into public.fei_profiles(id,display_name)
+select id,coalesce(raw_user_meta_data->>'full_name','') from auth.users
+on conflict(id) do nothing;
+
+drop trigger if exists fei_auth_user_created on auth.users;
+create trigger fei_auth_user_created after insert on auth.users
+for each row execute function public.fei_handle_new_user();
+
 create table public.fei_companies (
   id uuid primary key default gen_random_uuid(),
   name text not null check (length(trim(name)) between 2 and 120),
@@ -220,7 +240,7 @@ begin
    where company_id=p_company_id and user_id=p_user_id;
   if v_actor_role is null or v_actor_role not in ('owner','admin') then raise exception 'Insufficient permissions'; end if;
   if p_status not in ('active','suspended') then raise exception 'Invalid status'; end if;
-  if v_target_role='owner' and v_actor_role<>'owner' then raise exception 'Only owner can modify owner'; end if;
+  if v_target_role='owner' and v_actor_role<>'owner' then raise exception 'Only owner can modify owner'; end if;\n  if v_target_role='admin' and v_actor_role<>'owner' then raise exception 'Only owner can modify admin'; end if;
   if p_user_id=auth.uid() and v_actor_role='owner' and p_status='suspended' then raise exception 'Owner cannot suspend self'; end if;
   update public.fei_company_members set status=p_status where company_id=p_company_id and user_id=p_user_id;
   if not found then raise exception 'Member not found'; end if;
@@ -319,7 +339,7 @@ using(public.fei_has_company_role(company_id,array['owner','admin']));
 create policy fei_invites_admin_insert on public.fei_company_invites for insert to authenticated
 with check(invited_by=auth.uid() and public.fei_has_company_role(company_id,array['owner','admin']));
 
-revoke all on function public.fei_is_active_member(uuid) from public, anon;
+revoke all on function public.fei_handle_new_user() from public, anon;\nrevoke all on function public.fei_is_active_member(uuid) from public, anon;
 revoke all on function public.fei_has_company_role(uuid,text[]) from public, anon;
 revoke all on function public.fei_is_conversation_member(uuid) from public, anon;
 revoke all on function public.fei_create_company(text,text) from public, anon;
