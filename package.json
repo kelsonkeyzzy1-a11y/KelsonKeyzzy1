@@ -21,6 +21,7 @@
     "@capacitor/cli": "7.4.3",
     "@capacitor/core": "7.4.3",
     "@vitejs/plugin-react": "5.0.2",
-    "vite": "7.1.5"
+    "vite": "7.1.5",
+    "typescript": "5.9.2"
   }
 }
