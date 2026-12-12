@@ -186,11 +186,11 @@ export async function uploadCompanyAttachment({ companyId, conversationId, file 
   if (!file || file.size < 1 || file.size > 5 * 1024 * 1024) {
     throw new Error("O ficheiro deve ter entre 1 byte e 5 MB.");
   }
-  const safeName = file.name.replace(/[^a-zA-Z0-9._-]+/g, "_").slice(-120) || "anexo";
-  const path = `${companyId}/${conversationId}/${user.id}/${crypto.randomUUID()}-${safeName}`;
   const { data: { user }, error: userError } = await client.auth.getUser();
   if (userError) throw userError;
   if (!user) throw new Error("Inicia sessão para enviar anexos.");
+  const safeName = file.name.replace(/[^a-zA-Z0-9._-]+/g, "_").slice(-120) || "anexo";
+  const path = `${companyId}/${conversationId}/${user.id}/${crypto.randomUUID()}-${safeName}`;
 
   const { error: uploadError } = await client.storage
     .from("fei-company-files")
