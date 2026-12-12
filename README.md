@@ -59,8 +59,9 @@ Migrações versionadas em `supabase/migrations/`:
 8. Migração dos helpers de RLS para o schema não exposto `private`.
 9. Índices para chaves estrangeiras e optimização das políticas RLS.
 10. Paths de Storage limitados ao uploader e administradores.
+11. Grants explícitos de menor privilégio para todas as tabelas FEI.
 
-As migrações 0001 a 0010 foram aplicadas no projecto Supabase conectado. O esquema antigo foi preservado. O advisor ainda assinala avisos para RPCs SECURITY DEFINER que são intencionalmente chamadas pela aplicação autenticada; não há execução anónima dessas RPCs. As funções administrativas legadas `approve` e `reject` já não podem ser executadas por utilizadores autenticados.
+As migrações 0001 a 0011 foram aplicadas no projecto Supabase conectado. O esquema antigo foi preservado. O advisor ainda assinala avisos para RPCs SECURITY DEFINER que são intencionalmente chamadas pela aplicação autenticada; não há execução anónima dessas RPCs. As funções administrativas legadas `approve` e `reject` já não podem ser executadas por utilizadores autenticados.
 
 ## Android
 
