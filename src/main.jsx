@@ -12,7 +12,7 @@ import {
 import { isSupabaseConfigured, supabase } from "./lib/supabase";
 import "./styles.css";
 import {
-  listCompanies, createCompany as createRemoteCompany, listCompanyConversations,
+  listCompanies, isPlatformOwner, createCompany as createRemoteCompany, listCompanyConversations,
   listConversationMessages, createConversation as createRemoteConversation,
   sendCompanyMessage, listCompanyDepartments, createCompanyDepartment,
   listCompanyMembers, createCompanyInvite, acceptCompanyInvite, subscribeToConversation,
@@ -81,6 +81,7 @@ function App() {
   const [wallpaperMode,setWallpaperMode] = useState(prefs.wallpaperMode || "aurora");
   const [glass,setGlass] = useState(prefs.glass ?? 0.82);
   const [user,setUser] = useState(null);
+  const [platformOwner,setPlatformOwner] = useState(false);
   const [companies,setCompanies] = useState([]);
   const [activeCompanyId,setActiveCompanyId] = useState("");
   const [remoteMode,setRemoteMode] = useState(false);
@@ -100,7 +101,7 @@ function App() {
   const [inviteBusy,setInviteBusy] = useState(false);
   const [inviteCode,setInviteCode] = useState(()=>new URLSearchParams(window.location.search).get("invite")||"");
   const [authMode,setAuthMode] = useState("signin");
-  const [authEmail,setAuthEmail] = useState("");
+  const [authEmail,setAuthEmail] = useState("Kelsonkeyzzy1@gmail.com");
   const [authPassword,setAuthPassword] = useState("");
   const [authName,setAuthName] = useState("");
   const [authBusy,setAuthBusy] = useState(false);
@@ -122,11 +123,13 @@ function App() {
     if(!supabase || !currentUser) return;
     setWorkspaceLoading(true); setWorkspaceError("");
     try {
-      const companyRows = await listCompanies();
+      const [companyRows, ownerAccess] = await Promise.all([listCompanies(), isPlatformOwner()]);
       setCompanies(companyRows);
+      setPlatformOwner(ownerAccess);
       if(!companyRows.length) {
         setRemoteMode(true); setChats([]); setActive(""); setCompanyMembers([]); setDepartments([]);
-        setShowCompanySetup(true);
+        setShowCompanySetup(ownerAccess);
+        if(!ownerAccess) setToast("Esta conta ainda não pertence a uma empresa. Solicita um código de convite ao proprietário e volta a iniciar sessão com esse código.");
         return;
       }
       const companyId = companyRows.some(c=>c.id===companyIdOverride) ? companyIdOverride :
@@ -256,12 +259,13 @@ function App() {
     if(!supabase){setAuthError("O Supabase não está configurado.");return;}
     setAuthBusy(true);
     try {
+      const normalizedEmail=authEmail.trim().toLowerCase();
       const result = authMode==="signup"
-        ? await supabase.auth.signUp({email:authEmail,password:authPassword,options:{data:{full_name:authName}}})
-        : await supabase.auth.signInWithPassword({email:authEmail,password:authPassword});
+        ? await supabase.auth.signUp({email:normalizedEmail,password:authPassword,options:{data:{full_name:authName.trim()}}})
+        : await supabase.auth.signInWithPassword({email:normalizedEmail,password:authPassword});
       if(result.error) throw result.error;
       if(authMode==="signup" && !result.data.session) {
-        setAuthError("Conta criada. Confirma o email e depois inicia sessão.");
+        setAuthError(normalizedEmail==="kelsonkeyzzy1@gmail.com" ? "Conta criada. Confirma o e-mail enviado para Kelsonkeyzzy1@gmail.com. Depois inicia sessão para activar os privilégios de proprietário." : "Conta criada. Confirma o e-mail e depois inicia sessão.");
       } else {
         if(inviteCode.trim()) { await acceptCompanyInvite(inviteCode.trim()); setInviteCode(""); }
         setUser(result.data.user);
@@ -271,7 +275,7 @@ function App() {
     } catch(err){setAuthError(err.message || "Não foi possível autenticar.");}
     finally{setAuthBusy(false);}
   };
-  const logout = async()=>{ if(supabase) await supabase.auth.signOut(); setChats([]);setActive("");setRemoteMode(false);setUser(null);setShowProfile(false);notify("Sessão terminada."); };
+  const logout = async()=>{ if(supabase) await supabase.auth.signOut(); setChats([]);setActive("");setRemoteMode(false);setPlatformOwner(false);setUser(null);setShowProfile(false);notify("Sessão terminada."); };
   const setWallpaperFile = (file) => {
     if(!file) return;
     if(!file.type.startsWith("image/")){notify("Escolhe um ficheiro de imagem.");return;}
@@ -443,17 +447,17 @@ function App() {
         <div className="setting-block"><h3>Cor de destaque</h3><p>Personaliza os detalhes e os controlos.</p><div className="palette-row">{palettes.map(p=><button key={p.name} title={p.name} className={accent===p.accent?"selected":""} style={{"--swatch":p.accent}} onClick={()=>setAccent(p.accent)}/>)}</div></div>
         <div className="setting-block"><h3>Fundo do workspace</h3><p>Usa um ambiente subtil ou a tua própria imagem.</p><div className="wallpaper-options"><button className={wallpaperMode==="aurora"&&!wallpaper?"chosen":""} onClick={clearWallpaper}><span className="wallpaper-swatch aurora-swatch"/><b>Aurora</b></button><button className={wallpaperMode==="graphite"&&!wallpaper?"chosen":""} onClick={()=>{setWallpaper("");setWallpaperMode("graphite")}}><span className="wallpaper-swatch graphite-swatch"/><b>Grafite</b></button><button className={wallpaperMode==="nebula"&&!wallpaper?"chosen":""} onClick={()=>{setWallpaper("");setWallpaperMode("nebula")}}><span className="wallpaper-swatch nebula-swatch"/><b>Nebulosa</b></button><button className={wallpaper?"chosen":""} onClick={()=>wallpaperRef.current?.click()}><span className="wallpaper-swatch custom-swatch"><Upload size={17}/></span><b>Minha imagem</b></button></div><input ref={wallpaperRef} type="file" accept="image/*" hidden onChange={e=>setWallpaperFile(e.target.files?.[0])}/>{wallpaper&&<button className="remove-wallpaper" onClick={clearWallpaper}><Trash2 size={14}/> Remover imagem personalizada</button>}</div>
         <div className="setting-block"><div className="range-heading"><div><h3>Transparência dos painéis</h3><p>Controla a intensidade do efeito de vidro.</p></div><b>{Math.round(glass*100)}%</b></div><input className="range-input" type="range" min="0.55" max="1" step="0.05" value={glass} onChange={e=>setGlass(Number(e.target.value))}/></div>
-      </>:settingsTab==="account"?<div className="setting-block"><h3>Conta e perfil</h3><p>{user?.email||"Estás a usar a pré-visualização local."}</p><button className="outline-btn" onClick={()=>{setShowSettings(false);setShowAuth(true)}}><LockKeyhole size={15}/> {user?"Gerir sessão":"Ligar conta empresarial"}</button></div>:<div className="setting-block"><h3>Segurança empresarial</h3><p>O isolamento multiempresa, as permissões por papel e as políticas RLS serão activados depois da auditoria e migração segura da base de dados.</p><div className="security-note"><ShieldCheck size={19}/><span><b>Base de segurança em preparação</b><small>Não introduzas dados reais nesta versão de pré-visualização.</small></span></div></div>}</div></div>
+      </>:settingsTab==="account"?<div className="setting-block"><h3>Conta e perfil</h3><p>{user?.email||"Estás a usar a pré-visualização local."}</p><button className="outline-btn" onClick={()=>{setShowSettings(false);setShowAuth(true)}}><LockKeyhole size={15}/> {user?"Gerir sessão":"Ligar conta empresarial"}</button></div>:<div className="setting-block"><h3>Segurança empresarial</h3><p>Autenticação Supabase activa, permissões multiempresa e políticas RLS aplicadas. A conta proprietária é reconhecida no servidor após confirmação do e-mail.</p><div className="security-note"><ShieldCheck size={19}/><span><b>{platformOwner?"Proprietário principal verificado":"Acesso protegido por convite"}</b><small>Os convites são individuais, associados ao e-mail e expiram em 7 dias.</small></span></div></div>}</div></div>
       <div className="modal-foot"><span>As preferências visuais são guardadas neste dispositivo.</span><button className="primary-btn" onClick={()=>setShowSettings(false)}>Concluído</button></div>
     </section></div>}
 
-    {showAuth&&<div className="modal-backdrop"><section className="auth-modal"><button className="icon-btn auth-close" onClick={()=>setShowAuth(false)}><X size={19}/></button><div className="auth-brand"><div className="brand-mark">F<span>.</span></div><span>FEI ACTIONS</span></div><h2>{authMode==="signup"?"Criar conta":"Bem-vindo de volta"}</h2><p>Entra no workspace empresarial com segurança.</p><form onSubmit={handleAuth}>{authMode==="signup"&&<label>Nome completo<input value={authName} onChange={e=>setAuthName(e.target.value)} required placeholder="O teu nome"/></label>}<label>Email empresarial<input type="email" value={authEmail} onChange={e=>setAuthEmail(e.target.value)} required placeholder="nome@empresa.com"/></label><label>Palavra-passe<input type="password" value={authPassword} onChange={e=>setAuthPassword(e.target.value)} required minLength={6} placeholder="Mínimo 6 caracteres"/></label><label>Código de convite (opcional)<input value={inviteCode} onChange={e=>setInviteCode(e.target.value)} placeholder="Cola o código recebido"/></label>{authError&&<div className="auth-error">{authError}</div>}<button className="primary-btn auth-submit" disabled={authBusy}>{authBusy?"A processar...":authMode==="signup"?"Criar conta":"Iniciar sessão"}</button></form><button className="auth-switch" onClick={()=>{setAuthMode(authMode==="signup"?"signin":"signup");setAuthError("")}}>{authMode==="signup"?"Já tens conta? Iniciar sessão":"Ainda não tens conta? Criar conta"}</button></section></div>}
+    {showAuth&&<div className="modal-backdrop"><section className="auth-modal"><button className="icon-btn auth-close" onClick={()=>setShowAuth(false)}><X size={19}/></button><div className="auth-brand"><div className="brand-mark">F<span>.</span></div><span>FEI ACTIONS</span></div><h2>{authMode==="signup"?"Criar conta":"Bem-vindo de volta"}</h2><p>Entra no workspace empresarial com segurança. A conta Kelsonkeyzzy1@gmail.com é reservada ao proprietário principal e só recebe privilégios após confirmação do e-mail.</p><form onSubmit={handleAuth}>{authMode==="signup"&&<label>Nome completo<input value={authName} onChange={e=>setAuthName(e.target.value)} required placeholder="O teu nome"/></label>}<label>Email empresarial<input type="email" value={authEmail} onChange={e=>setAuthEmail(e.target.value)} required placeholder="nome@empresa.com"/></label><label>Palavra-passe<input type="password" value={authPassword} onChange={e=>setAuthPassword(e.target.value)} required minLength={6} placeholder="Mínimo 6 caracteres"/></label><label>Código de convite (opcional)<input value={inviteCode} onChange={e=>setInviteCode(e.target.value)} placeholder="Cola o código recebido"/></label>{authError&&<div className="auth-error">{authError}</div>}<button className="primary-btn auth-submit" disabled={authBusy}>{authBusy?"A processar...":authMode==="signup"?"Criar conta":"Iniciar sessão"}</button></form><button className="auth-switch" onClick={()=>{setAuthMode(authMode==="signup"?"signin":"signup");setAuthError("")}}>{authMode==="signup"?"Já tens conta? Iniciar sessão":"Ainda não tens conta? Criar conta"}</button></section></div>}
 
     {showCompanySetup&&<div className="modal-backdrop"><section className="new-modal"><div className="modal-head"><div><span className="eyebrow">CONFIGURAÇÃO INICIAL</span><h2>Criar empresa</h2></div><button className="icon-btn" onClick={()=>setShowCompanySetup(false)}><X size={19}/></button></div><p className="modal-description">Cria o primeiro espaço empresarial. O teu utilizador será o proprietário.</p><form onSubmit={handleCreateCompany}><label>Nome da empresa<input value={companyName} onChange={e=>{setCompanyName(e.target.value);setCompanySlug(e.target.value.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,""))}} required minLength={2}/></label><label>Identificador<input value={companySlug} onChange={e=>setCompanySlug(e.target.value)} required pattern="[a-z0-9][a-z0-9-]{1,62}"/></label>{workspaceError&&<div className="auth-error">{workspaceError}</div>}<div className="new-modal-foot"><button type="submit" className="primary-btn" disabled={companyBusy}>{companyBusy?"A criar...":"Criar workspace"}</button></div></form></section></div>}
     {showInvite&&<div className="modal-backdrop"><section className="new-modal"><div className="modal-head"><div><span className="eyebrow">EQUIPA</span><h2>Convidar pessoa</h2></div><button className="icon-btn" onClick={()=>{setShowInvite(false);setInviteToken("")}}><X size={19}/></button></div><form onSubmit={handleCreateInvite}><label>Email empresarial<input type="email" value={inviteEmail} onChange={e=>setInviteEmail(e.target.value)} required placeholder="colega@empresa.com"/></label><label>Papel<select value={inviteRole} onChange={e=>setInviteRole(e.target.value)}><option value="member">Membro</option><option value="manager">Gestor</option><option value="admin">Administrador</option></select></label><button type="submit" className="primary-btn" disabled={inviteBusy}>{inviteBusy?"A gerar convite...":"Gerar código de convite"}</button></form>{inviteToken&&<div className="invite-token"><small>Partilha este código com a pessoa convidada. Expira em 7 dias.</small><code>{inviteToken}</code><button className="outline-btn" onClick={()=>navigator.clipboard?.writeText(inviteToken).then(()=>notify("Código copiado."))}>Copiar código</button></div>}</section></div>}
     {showNew&&<div className="modal-backdrop"><section className="new-modal"><div className="modal-head"><div><span className="eyebrow">COMEÇAR A COLABORAR</span><h2>Nova conversa</h2></div><button className="icon-btn" onClick={()=>setShowNew(false)}><X size={19}/></button></div><label>Tipo de conversa<select value={newType} onChange={e=>{setNewType(e.target.value);setNewMemberIds([])}}><option value="group">Grupo</option><option value="direct">Privada</option></select></label><label>{newType==="group"?"Nome do grupo":"Nome da pessoa"}<input value={newTitle} onChange={e=>setNewTitle(e.target.value)} placeholder={newType==="group"?"Ex.: Equipa de projecto":"Ex.: Marta Silva"}/></label><label>Departamento<select value={newDept} onChange={e=>setNewDept(e.target.value)}><option>Geral</option><option>Operações</option><option>Produto</option><option>Financeiro</option><option>Administração</option><option>Tecnologia</option></select></label>{remoteMode&&<div className="invite-member-list"><b>Participantes</b>{companyMembers.filter(m=>m.userId!==user?.id&&m.status==="active").map(m=><label key={m.userId}><input type="checkbox" checked={newMemberIds.includes(m.userId)} onChange={e=>setNewMemberIds(prev=>e.target.checked?(newType==="direct"?[m.userId]:[...prev,m.userId]):prev.filter(id=>id!==m.userId))}/>{m.name} · {m.role}</label>)}{companyMembers.filter(m=>m.userId!==user?.id&&m.status==="active").length===0&&<small>Convida primeiro os teus colegas na área Pessoas.</small>}</div>}<div className="new-modal-foot"><button className="outline-btn" onClick={()=>setShowNew(false)}>Cancelar</button><button className="primary-btn" disabled={!newTitle.trim()||(remoteMode&&!newMemberIds.length)} onClick={createChat}><Plus size={15}/> Criar conversa</button></div><small className="local-warning">{remoteMode?"Conversa guardada no workspace empresarial.":"Esta criação é apenas local nesta pré-visualização."}</small></section></div>}
 
-    {showProfile&&<div className="modal-backdrop profile-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setShowProfile(false)}}><section className="profile-modal"><button className="icon-btn profile-close" onClick={()=>setShowProfile(false)}><X size={18}/></button><Avatar name={user?.user_metadata?.full_name||"Kelson"} color={accent} size="xl"/><h3>{user?.user_metadata?.full_name||"Kelson"}</h3><p>{user?.email||"Administrador local"}</p><div className="profile-actions"><button onClick={()=>{setShowProfile(false);setShowSettings(true)}}><Settings size={16}/> Definições</button><button onClick={()=>{setShowProfile(false);setShowAuth(true)}}><LockKeyhole size={16}/> {user?"Conta":"Iniciar sessão"}</button><button onClick={logout}><LogOut size={16}/> Terminar sessão</button></div></section></div>}
+    {showProfile&&<div className="modal-backdrop profile-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setShowProfile(false)}}><section className="profile-modal"><button className="icon-btn profile-close" onClick={()=>setShowProfile(false)}><X size={18}/></button><Avatar name={user?.user_metadata?.full_name||"Kelson"} color={accent} size="xl"/><h3>{user?.user_metadata?.full_name||"Kelson"}</h3><p>{user?.email||"Administrador local"}</p>{platformOwner&&<small className="owner-account-label">PROPRIETÁRIO PRINCIPAL VERIFICADO</small>}<div className="profile-actions"><button onClick={()=>{setShowProfile(false);setShowSettings(true)}}><Settings size={16}/> Definições</button><button onClick={()=>{setShowProfile(false);setShowAuth(true)}}><LockKeyhole size={16}/> {user?"Conta":"Iniciar sessão"}</button><button onClick={logout}><LogOut size={16}/> Terminar sessão</button></div></section></div>}
 
     
     {toast&&<div className="toast"><CheckCircle2 size={17}/>{toast}</div>}
