@@ -19,34 +19,27 @@ import {
   uploadCompanyAttachment, editCompanyMessage, deleteCompanyMessage
 } from "./services/workspace";
 
-const seedChats = [
-  { id:"general", name:"Geral", kind:"group", members:18, dept:"Todos", unread:2, online:0, color:"#d8b45b", preview:"A reunião de alinhamento ficou para amanhã.", time:"14:32", pinned:true, messages:[
-    {id:1,by:"Marta Silva",initials:"MS",text:"Bom dia, equipa. Já partilhei o relatório semanal.",time:"09:12",mine:false},
-    {id:2,by:"Kelson",initials:"K",text:"Recebido. Vou rever os indicadores e deixo o feedback ainda hoje.",time:"09:18",mine:true,read:true},
-    {id:3,by:"Paulo André",initials:"PA",text:"A reunião de alinhamento ficou para amanhã.",time:"14:32",mine:false}
-  ]},
-  { id:"design", name:"Design & Produto", kind:"group", members:7, dept:"Produto", unread:0, online:0, color:"#8b83e8", preview:"Enviei a nova proposta visual.", time:"13:05", messages:[
-    {id:1,by:"Inês Costa",initials:"IC",text:"Enviei a nova proposta visual. A versão mobile já está ajustada.",time:"13:05",mine:false}
-  ]},
-  { id:"paulo", name:"Paulo André", kind:"direct", members:2, dept:"Operações", unread:0, online:1, color:"#69b99c", preview:"Perfeito, obrigado!", time:"Ontem", messages:[
-    {id:1,by:"Paulo André",initials:"PA",text:"Perfeito, obrigado!",time:"Ontem",mine:false}
-  ]},
-  { id:"finance", name:"Financeiro", kind:"group", members:5, dept:"Financeiro", unread:0, online:0, color:"#d49a67", preview:"Documentos conferidos.", time:"Seg", messages:[
-    {id:1,by:"Ana M.",initials:"AM",text:"Documentos conferidos.",time:"Seg",mine:false}
-  ]},
-  { id:"marta", name:"Marta Silva", kind:"direct", members:2, dept:"Administração", unread:0, online:1, color:"#d985a6", preview:"Até já!", time:"Sex", messages:[
-    {id:1,by:"Marta Silva",initials:"MS",text:"Até já!",time:"Sex",mine:false}
-  ]}
+const seedChats = [];
+const people = [];
+const assistants = [
+{id:"marta",name:"Marta Silva",role:"Gestão e administração",dept:"Administração",color:"#d985a6",description:"Organiza operações, prioridades, equipas e relatórios."},
+{id:"paulo",name:"Paulo André",role:"Coordenação operacional",dept:"Operações",color:"#69b99c",description:"Ajuda a planear tarefas, prazos e processos."},
+{id:"ines",name:"Inês Costa",role:"Design e produto",dept:"Produto",color:"#8b83e8",description:"Explora ideias, UX, interfaces e identidade visual."},
+{id:"ana",name:"Ana Mateus",role:"Finanças e orçamento",dept:"Financeiro",color:"#d49a67",description:"Apoia orçamentos, despesas, receitas e controlo financeiro."},
+{id:"david",name:"David Manuel",role:"Tecnologia e desenvolvimento",dept:"Tecnologia",color:"#6a9ed4",description:"Ajuda com programação, arquitectura e diagnóstico técnico."}
 ];
-
-const people = [
-  {name:"Marta Silva",role:"Gestora de operações",dept:"Administração",initials:"MS",color:"#d985a6",online:true},
-  {name:"Paulo André",role:"Coordenador",dept:"Operações",initials:"PA",color:"#69b99c",online:true},
-  {name:"Inês Costa",role:"Designer de produto",dept:"Produto",initials:"IC",color:"#8b83e8",online:false},
-  {name:"Ana Mateus",role:"Contabilidade",dept:"Financeiro",initials:"AM",color:"#d49a67",online:false},
-  {name:"David Manuel",role:"Desenvolvimento",dept:"Tecnologia",initials:"DM",color:"#6a9ed4",online:true}
-];
-
+function assistantReply(agent,raw){
+ const q=raw.toLowerCase();
+ const rules={
+ marta:[[/prioridade|urgente|organizar|plane|tarefa/,"Organiza assim: define o resultado, separa urgente de importante, atribui responsável, estabelece prazo e revê o progresso."],[/relat|indicador|kpi/,"Um relatório útil inclui objectivo, período, indicadores, resultados, desvios, causas e acções correctivas."]],
+ paulo:[[/prazo|cronograma|tempo|agenda/,"Lista actividades, estima duração, identifica dependências e reserva margem para imprevistos. Cada tarefa precisa de responsável e critério de conclusão."],[/equipa|deleg|responsável|responsavel/,"Distribui o trabalho por competência e disponibilidade. Define responsável principal, colaboradores e ponto de controlo."]],
+ ines:[[/cor|interface|design|visual|layout/,"Começa pela tarefa principal do utilizador. Prioriza hierarquia visual, contraste, consistência, espaçamento e adaptação a ecrãs pequenos."],[/produto|ideia|ux|utilizador|usuario/,"Valida o problema, quem o sente e como o resolve hoje. Cria um fluxo simples, testa com utilizadores e só depois amplia funcionalidades."]],
+ ana:[[/orçamento|orcamento|despesa|custo|receita|saldo|finance/,"Organiza os dados em receitas, despesas fixas, despesas variáveis e saldo. Regista data, categoria, descrição, valor e comprovativo."],[/lucro|margem|preço|preco/,"Margem percentual = (preço de venda − custo total) ÷ preço de venda × 100. Inclui custos directos e indirectos."]],
+ david:[[/erro|bug|falha|crash|não funciona|nao funciona/,"Reproduz o erro, recolhe a mensagem exacta, verifica logs, isola a alteração recente e testa uma hipótese de cada vez."],[/código|codigo|program|api|base de dados|database/,"Indica linguagem/framework, comportamento pretendido, restrições e código ou erro relevante. Nunca partilhes chaves secretas."]]};
+ const hit=(rules[agent.id]||[]).find(([re])=>re.test(q));
+ const fallback={marta:"Posso ajudar a organizar esta questão. Diz-me o objectivo, o prazo e o resultado esperado.",paulo:"Vamos transformar isso num plano operacional. Qual é a tarefa, responsável, prazo e critério de conclusão?",ines:"Vamos trabalhar a ideia. Quem vai utilizar o produto e que problema precisa de resolver?",ana:"Posso estruturar a análise financeira. Indica valores, período e moeda.",david:"Vamos analisar tecnicamente. Envia a mensagem de erro, tecnologia e o que já testaste."};
+ return (hit?hit[1]:fallback[agent.id])+"\n\nSou um assistente local de apoio com conhecimento inicial. Confirma decisões críticas antes de as aplicar.";
+}
 const palettes = [
   {name:"Dourado clássico",accent:"#d8b45b",soft:"#f3dfaa"},
   {name:"Vermelho rubi",accent:"#d94a55",soft:"#ffb2b7"},
@@ -65,11 +58,12 @@ function Avatar({name, color="#d8b45b", size="md", online=false}) {
 }
 function App() {
   const prefs = readPrefs();
-  const [chats,setChats] = useState(()=> {
-    try { return JSON.parse(localStorage.getItem("fei-actions-chats")) || seedChats; } catch { return seedChats; }
-  });
-  const [active,setActive] = useState("general");
+  const [chats,setChats] = useState([]);
+  const [active,setActive] = useState("");
   const [tab,setTab] = useState("messages");
+  const [activeAssistant,setActiveAssistant] = useState("marta");
+  const [assistantDraft,setAssistantDraft] = useState("");
+  const [assistantHistories,setAssistantHistories] = useState(()=>{try{return JSON.parse(localStorage.getItem("fei-actions-assistant-history")||"{}")}catch{return {}}});
   const [query,setQuery] = useState("");
   const [draft,setDraft] = useState("");
   const [showSettings,setShowSettings] = useState(false);
@@ -206,9 +200,10 @@ function App() {
     catch(err) { notify(err.message||"Não foi possível criar o departamento."); }
   };
 
-  useEffect(()=>{ if(!user&&!remoteMode) localStorage.setItem("fei-actions-chats",JSON.stringify(chats)); },[chats,user,remoteMode]);
+  useEffect(()=>{if(!user&&!remoteMode)localStorage.setItem("fei-actions-chats","[]");},[user,remoteMode]);
+  useEffect(()=>{localStorage.setItem("fei-actions-assistant-history",JSON.stringify(assistantHistories));},[assistantHistories]);
   useEffect(()=>{ localStorage.setItem("fei-actions-prefs",JSON.stringify({theme,accent,wallpaper,wallpaperMode,glass})); },[theme,accent,wallpaper,wallpaperMode,glass]);
-  useEffect(()=>{ if(!supabase) return; supabase.auth.getSession().then(({data})=>setUser(data.session?.user||null)); const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{setUser(session?.user||null);if(!session){setRemoteMode(false);setChats(seedChats);setActive("general");}}); return ()=>subscription.unsubscribe(); },[]);
+  useEffect(()=>{ if(!supabase) return; supabase.auth.getSession().then(({data})=>setUser(data.session?.user||null)); const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{setUser(session?.user||null);if(!session){setRemoteMode(false);setChats([]);setActive("");}}); return ()=>subscription.unsubscribe(); },[]);
   useEffect(()=>{ if(user&&supabase) refreshWorkspace("",user); else {setRemoteMode(false);setCompanies([]);setActiveCompanyId("");setChats(seedChats);setActive("general");} },[user]);
   useEffect(()=>{ if(!remoteMode || !activeChat.id) return; const channel=subscribeToConversation(activeChat.id,(row)=>{
     const msg={id:row.id,by:row.sender_id===user?.id?"Tu":"Membro",initials:row.sender_id===user?.id?"K":"M",text:row.body,time:new Date(row.created_at).toLocaleTimeString("pt-AO",{hour:"2-digit",minute:"2-digit"}),mine:row.sender_id===user?.id,read:false};
@@ -218,7 +213,7 @@ function App() {
   useEffect(()=>{ if(!toast) return; const t=setTimeout(()=>setToast(""),2800); return ()=>clearTimeout(t); },[toast]);
 
   const filteredChats = useMemo(()=>chats.filter(c=>c.name.toLowerCase().includes(query.toLowerCase()) || c.preview.toLowerCase().includes(query.toLowerCase())),[chats,query]);
-  const visiblePeople = remoteMode ? companyMembers : people;
+  const visiblePeople = remoteMode ? companyMembers : [];
   const filteredPeople = visiblePeople.filter(p=>(p.name||"").toLowerCase().includes(searchPeople.toLowerCase()) || (p.dept||"").toLowerCase().includes(searchPeople.toLowerCase()));
   const notify = (s)=>setToast(s);
   const sendMessage = async (e) => {
@@ -238,6 +233,8 @@ function App() {
     setDraft(""); setReplyTo(null);
   };
   const openChat = (id) => { setActive(id); setTab("messages"); setMobileChat(true); setIsMobileMenu(false); setChats(prev=>prev.map(c=>c.id===id?{...c,unread:0}:c)); };
+  const sendAssistantMessage = (e)=>{e?.preventDefault();const value=assistantDraft.trim();if(!value)return;const agent=assistants.find(a=>a.id===activeAssistant)||assistants[0];const now=Date.now(),time=new Date().toLocaleTimeString("pt-AO",{hour:"2-digit",minute:"2-digit"});const pair=[{id:now,by:"Tu",text:value,time,mine:true},{id:now+1,by:agent.name,text:assistantReply(agent,value),time,mine:false}];setAssistantHistories(prev=>({...prev,[agent.id]:[...(prev[agent.id]||[]),...pair]}));setAssistantDraft("");};
+
   const createChat = async () => {
     if(!newTitle.trim()) return;
     if(remoteMode) {
@@ -335,19 +332,21 @@ function App() {
       <button className="compose-btn" onClick={()=>setShowNew(true)}><Plus size={17}/> Nova conversa <span>⌘ K</span></button>
       <div className="nav-label">ESPAÇO DE TRABALHO</div>
       <nav className="main-nav">
-        <button className={tab==="messages"?"active":""} onClick={()=>setTab("messages")}><MessageSquare size={18}/> Mensagens <span className="nav-count">2</span></button>
+        <button className={tab==="messages"?"active":""} onClick={()=>{setTab("messages");setMobileChat(false)}}><MessageSquare size={18}/> Mensagens</button>
+        <button className={tab==="assistants"?"active":""} onClick={()=>{setTab("assistants");setMobileChat(false)}}><Sparkles size={18}/> Assistentes IA</button>
         <button className={tab==="people"?"active":""} onClick={()=>setTab("people")}><Users size={18}/> Pessoas</button>
         <button className={tab==="departments"?"active":""} onClick={()=>setTab("departments")}><LayoutGrid size={18}/> Departamentos</button>
         <button className={tab==="files"?"active":""} onClick={()=>setTab("files")}><Archive size={18}/> Ficheiros</button>
       </nav>
       <div className="section-head"><span>CONVERSAS</span><button onClick={()=>setShowNew(true)} aria-label="Adicionar conversa"><Plus size={15}/></button></div>
       <div className="chat-list">
+        <button className="assistant-shortcut" onClick={()=>{setTab("assistants");setMobileChat(false)}}><Sparkles size={15}/><span><b>Assistentes IA</b><small>Fala com os teus especialistas</small></span><ChevronRight size={14}/></button>
         {filteredChats.map(c=><button key={c.id} className={`chat-item ${active===c.id&&tab==="messages"?"selected":""}`} onClick={()=>openChat(c.id)}>
           <span className="chat-avatar-wrap">{c.kind==="group"?<span className="group-avatar" style={{"--avatar-color":c.color}}><Users size={17}/></span>:<Avatar name={c.name} color={c.color} online={!!c.online}/>}</span>
           <span className="chat-info"><b>{c.name}{c.pinned&&<Pin size={10}/>}</b><small>{c.preview}</small></span>
           <span className="chat-meta"><small>{c.time}</small>{c.unread>0&&<i>{c.unread}</i>}</span>
         </button>)}
-        {filteredChats.length===0&&<div className="empty-mini">Nenhuma conversa encontrada.</div>}
+        {filteredChats.length===0&&<div className="empty-mini">Ainda não existem conversas humanas.</div>}
       </div>
       <div className="sidebar-bottom">
         <div className="workspace-status"><span className="status-dot"/><span><b>Workspace activo</b><small>{isSupabaseConfigured?"Ligação Supabase configurada":"Modo de pré-visualização"}</small></span><Activity size={15}/></div>
@@ -361,7 +360,7 @@ function App() {
 
     <main className="main-area">
       <header className="topbar">
-        <div className="top-left"><button className="icon-btn mobile-menu-btn" onClick={()=>setIsMobileMenu(true)}><Menu size={19}/></button><span className="crumb">FEI Actions</span><ChevronRight size={14}/><b>{tab==="messages"?"Mensagens":tab==="people"?"Pessoas":tab==="departments"?"Departamentos":"Ficheiros"}</b></div>
+        <div className="top-left"><button className="icon-btn mobile-menu-btn" onClick={()=>setIsMobileMenu(true)}><Menu size={19}/></button><span className="crumb">FEI Actions</span><ChevronRight size={14}/><b>{tab==="messages"?"Mensagens":tab==="assistants"?"Assistentes IA":tab==="people"?"Pessoas":tab==="departments"?"Departamentos":"Ficheiros"}</b></div>
         <div className="top-actions">
           <div className="global-search"><Search size={16}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Pesquisar..." /><kbd>⌘ K</kbd></div>
           <button className="icon-btn" aria-label="Notificações" onClick={()=>notify("Não tens notificações novas.")}><Bell size={18}/><i className="notification-dot"/></button>
@@ -376,12 +375,13 @@ function App() {
             <div className="conversation-title">
               <button className="icon-btn back-mobile" onClick={()=>setMobileChat(false)}><ArrowLeft size={18}/></button>
               {activeChat.kind==="group"?<span className="group-avatar large" style={{"--avatar-color":activeChat.color}}><Users size={20}/></span>:<Avatar name={activeChat.name} color={activeChat.color} online={!!activeChat.online} size="lg"/>}
-              <div><h2>{activeChat.name}</h2><p>{activeChat.kind==="group"?`${activeChat.members} membros · ${activeChat.dept}`:activeChat.online?"Disponível agora":"Visto recentemente"}</p></div>
+              <div><h2>{activeChat.name}</h2><p>{activeChat.id?(activeChat.kind==="group"?`${activeChat.members} membros · ${activeChat.dept}`:activeChat.online?"Disponível agora":"Visto recentemente"):"Escolhe uma conversa para começar"}</p></div>
             </div>
             <div className="heading-actions"><button className="icon-btn" onClick={()=>notify("A pesquisa nesta conversa estará disponível com o backend.")}><Search size={18}/></button><button className="icon-btn" onClick={()=>notify("Chamada de voz será integrada numa fase posterior.")}><Phone size={18}/></button><button className="icon-btn" onClick={()=>notify("Detalhes da conversa") }><MoreHorizontal size={19}/></button></div>
           </div>
           <div className="message-scroll">
-            <div className="day-divider"><span>HOJE</span></div>
+            {activeChat.id&&<div className="day-divider"><span>HOJE</span></div>}
+            {!activeChat.id&&<div className="files-empty"><h3>As tuas conversas começam aqui</h3><p>Abre Assistentes IA para conversar com a equipa digital ou convida membros reais.</p><button className="primary-btn" onClick={()=>setTab("assistants")}><Sparkles size={15}/> Abrir assistentes</button></div>}
             {activeChat.messages.map((m,i)=><div key={m.id} className={`message-row ${m.mine?"mine":""}`}>
               {!m.mine&&<Avatar name={m.by} color={people.find(p=>p.name===m.by)?.color||"#7f8b9b"} size="sm"/>}
               <div className="message-stack">
@@ -421,7 +421,14 @@ function App() {
         </aside>
       </div>}
 
-      {tab==="people"&&<section className="content-page"><div className="page-heading"><div><span className="eyebrow">A EQUIPA</span><h1>Pessoas</h1><p>Encontra colegas e mantém a equipa ligada.</p></div><button className="primary-btn" onClick={()=>setShowInvite(true)}><Plus size={16}/> Convidar pessoa</button></div><div className="people-toolbar"><div className="search-field"><Search size={17}/><input value={searchPeople} onChange={e=>setSearchPeople(e.target.value)} placeholder="Pesquisar pessoas ou departamentos"/></div><span>{filteredPeople.length} pessoas visíveis{workspaceLoading?" · a sincronizar":""}</span></div><div className="people-grid">{filteredPeople.map(p=><article className="person-card" key={p.name}><div className="person-card-top"><Avatar name={p.name} color={p.color} size="xl" online={p.online}/><button className="icon-btn" onClick={()=>notify("Perfil de membro") }><MoreHorizontal size={18}/></button></div><h3>{p.name}</h3><p>{p.role}</p><div className="person-card-foot"><span>{p.dept}</span><i className={p.online?"online-label":""}>{p.online?"Online":"Offline"}</i></div><button className="outline-btn" onClick={()=>{const c=chats.find(x=>x.name===p.name);if(c)openChat(c.id);else{setNewType("direct");setNewTitle(p.name);setNewMemberIds(p.userId?[p.userId]:[]);setShowNew(true);}}}><MessageCircle size={15}/> Mensagem</button></article>)}</div></section>}
+      {tab==="assistants"&&<section className="content-page assistant-page">
+        <div className="page-heading"><div><span className="eyebrow">EQUIPA DIGITAL</span><h1>Assistentes IA</h1><p>Cinco especialistas virtuais para te acompanhar no trabalho.</p></div><span className="assistant-status">● Disponíveis neste dispositivo</span></div>
+        <div className="assistant-workspace"><aside className="assistant-roster">{assistants.map(a=><button key={a.id} className={`assistant-card ${activeAssistant===a.id?"selected":""}`} onClick={()=>setActiveAssistant(a.id)}><Avatar name={a.name} color={a.color} size="lg"/><span><b>{a.name}</b><small>{a.dept}</small><em>{a.description}</em></span></button>)}</aside>
+        {(()=>{const agent=assistants.find(a=>a.id===activeAssistant)||assistants[0],history=assistantHistories[agent.id]||[];return <section className="assistant-chat"><header className="assistant-chat-head"><Avatar name={agent.name} color={agent.color} size="lg"/><div><b>{agent.name}</b><small>{agent.role} · Assistente virtual</small></div><span className="assistant-online">● Online</span></header>
+        <div className="assistant-messages">{history.length===0?<div className="assistant-welcome"><div className="assistant-orb"><Sparkles size={25}/></div><h2>Olá, sou {agent.name.split(" ")[0]}.</h2><p>{agent.description} Escreve a tua questão e vamos trabalhar nela juntos.</p><div className="assistant-suggestions">{(agent.id==="marta"?["Ajuda-me a organizar prioridades","Como estruturo um relatório?"]:agent.id==="paulo"?["Ajuda-me a criar um cronograma","Como distribuo tarefas?"]:agent.id==="ines"?["Quero melhorar uma interface","Como valido uma ideia?"]:agent.id==="ana"?["Como organizo um orçamento?","Como calculo uma margem?"]:["Ajuda-me a resolver um erro","Como estruturo uma API?"]).map(x=><button key={x} onClick={()=>setAssistantDraft(x)}>{x}</button>)}</div></div>:history.map(msg=><div key={msg.id} className={`assistant-message ${msg.mine?"mine":""}`}>{!msg.mine&&<Avatar name={agent.name} color={agent.color} size="xs"/>}<div><small>{msg.by} · {msg.time}</small><p>{msg.text}</p></div></div>)}</div>
+        <form className="assistant-composer" onSubmit={sendAssistantMessage}><input value={assistantDraft} onChange={e=>setAssistantDraft(e.target.value)} placeholder={`Fala com ${agent.name.split(" ")[0]}...`}/><button type="submit" disabled={!assistantDraft.trim()}><Send size={17}/></button></form><small className="assistant-disclaimer">Assistente local de apoio. Não executa acções nem acede a dados da empresa. Confirma informações críticas.</small></section>})()}</div>
+      </section>}
+      {tab==="people"&&<section className="content-page"><div className="page-heading"><div><span className="eyebrow">A EQUIPA</span><h1>Pessoas</h1><p>Encontra colegas e mantém a equipa ligada.</p></div><button className="primary-btn" onClick={()=>setShowInvite(true)}><Plus size={16}/> Convidar pessoa</button></div><div className="people-toolbar"><div className="search-field"><Search size={17}/><input value={searchPeople} onChange={e=>setSearchPeople(e.target.value)} placeholder="Pesquisar pessoas ou departamentos"/></div><span>{filteredPeople.length} pessoas visíveis{workspaceLoading?" · a sincronizar":""}</span></div><div className="people-grid">{filteredPeople.map(p=><article className="person-card" key={p.name}><div className="person-card-top"><Avatar name={p.name} color={p.color} size="xl" online={p.online}/><button className="icon-btn" onClick={()=>notify("Perfil de membro") }><MoreHorizontal size={18}/></button></div><h3>{p.name}</h3><p>{p.role}</p><div className="person-card-foot"><span>{p.dept}</span><i className={p.online?"online-label":""}>{p.online?"Online":"Offline"}</i></div><button className="outline-btn" onClick={()=>{const c=chats.find(x=>x.name===p.name);if(c)openChat(c.id);else{setNewType("direct");setNewTitle(p.name);setNewMemberIds(p.userId?[p.userId]:[]);setShowNew(true);}}}><MessageCircle size={15}/> Mensagem</button></article>)}</div>{filteredPeople.length===0&&<div className="files-empty"><h3>Ainda não há membros</h3><p>Os membros reais aparecerão aqui quando forem convidados e aceitarem o convite.</p></div>}</section>}
 
       {tab==="departments"&&<section className="content-page"><div className="page-heading"><div><span className="eyebrow">ESTRUTURA</span><h1>Departamentos</h1><p>Organização clara, equipas alinhadas.</p></div><button className="primary-btn" onClick={remoteMode?handleCreateDepartment:()=>notify("Inicia sessão para gerir departamentos.")}><Plus size={16}/> Novo departamento</button></div><div className="department-grid">{(remoteMode?departments.map(d=>[d.name,"Departamento","#d8b45b"]):[["Operações","12 membros","#d8b45b"],["Produto","7 membros","#8b83e8"],["Financeiro","5 membros","#d49a67"],["Administração","4 membros","#d985a6"],["Tecnologia","6 membros","#6a9ed4"]]).map(d=><article className="department-card" key={d[0]}><div className="department-icon" style={{"--dept-color":d[2]}}><BriefcaseBusiness size={20}/></div><h3>{d[0]}</h3><p>{d[1]}</p><div className="department-bottom"><span>Ver equipa <ChevronRight size={14}/></span><button className="icon-btn" onClick={()=>notify("Gestão de departamento") }><MoreHorizontal size={18}/></button></div></article>)}</div></section>}
 
@@ -448,9 +455,9 @@ function App() {
 
     {showProfile&&<div className="modal-backdrop profile-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setShowProfile(false)}}><section className="profile-modal"><button className="icon-btn profile-close" onClick={()=>setShowProfile(false)}><X size={18}/></button><Avatar name={user?.user_metadata?.full_name||"Kelson"} color={accent} size="xl"/><h3>{user?.user_metadata?.full_name||"Kelson"}</h3><p>{user?.email||"Administrador local"}</p><div className="profile-actions"><button onClick={()=>{setShowProfile(false);setShowSettings(true)}}><Settings size={16}/> Definições</button><button onClick={()=>{setShowProfile(false);setShowAuth(true)}}><LockKeyhole size={16}/> {user?"Conta":"Iniciar sessão"}</button><button onClick={logout}><LogOut size={16}/> Terminar sessão</button></div></section></div>}
 
-    <button className="floating-settings" onClick={()=>setShowSettings(true)} title="Personalizar aparência"><Paintbrush size={18}/></button>
+    
     {toast&&<div className="toast"><CheckCircle2 size={17}/>{toast}</div>}
-    <div className="bottom-nav"><button className={tab==="messages"?"active":""} onClick={()=>{setTab("messages");setMobileChat(false)}}><MessageSquare size={19}/><span>Chats</span></button><button className={tab==="people"?"active":""} onClick={()=>{setTab("people");setMobileChat(false)}}><Users size={19}/><span>Pessoas</span></button><button onClick={()=>setShowSettings(true)}><Palette size={19}/><span>Tema</span></button><button onClick={()=>setShowProfile(true)}><UserRound size={19}/><span>Perfil</span></button></div>
+    <div className="bottom-nav"><button className={tab==="messages"?"active":""} onClick={()=>{setTab("messages");setMobileChat(false)}}><MessageSquare size={19}/><span>Chats</span></button><button className={tab==="assistants"?"active":""} onClick={()=>{setTab("assistants");setMobileChat(false)}}><Sparkles size={19}/><span>Assistentes</span></button><button className={tab==="people"?"active":""} onClick={()=>{setTab("people");setMobileChat(false)}}><Users size={19}/><span>Pessoas</span></button><button onClick={()=>setShowProfile(true)}><UserRound size={19}/><span>Perfil</span></button></div>
   </div>;
 }
 
