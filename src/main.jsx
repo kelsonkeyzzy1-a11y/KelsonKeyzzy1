@@ -15,7 +15,8 @@ import {
   listCompanies, createCompany as createRemoteCompany, listCompanyConversations,
   listConversationMessages, createConversation as createRemoteConversation,
   sendCompanyMessage, listCompanyDepartments, createCompanyDepartment,
-  listCompanyMembers, createCompanyInvite, acceptCompanyInvite, subscribeToConversation
+  listCompanyMembers, createCompanyInvite, acceptCompanyInvite, subscribeToConversation,
+  uploadCompanyAttachment, editCompanyMessage, deleteCompanyMessage
 } from "./services/workspace";
 
 const seedChats = [
@@ -148,7 +149,7 @@ function App() {
           messages:rows.map(m=>({
             id:m.id, by:m.sender_id===user.id?"Tu":(memberRows.find(x=>x.user_id===m.sender_id)?.fei_profiles?.display_name||"Membro"),
             initials:m.sender_id===user.id?initials(user.user_metadata?.full_name||user.email||"Tu"):"M",
-            text:m.deleted_at?"Mensagem eliminada":m.body,
+            text:m.deleted_at?"Mensagem eliminada":(m.attachment?"":m.body), attachment:m.attachment||null,
             time:new Date(m.created_at).toLocaleTimeString("pt-AO",{hour:"2-digit",minute:"2-digit"}),
             mine:m.sender_id===user.id, read:false, reply:null, replyToId:m.reply_to_id
           }))
@@ -277,11 +278,21 @@ function App() {
     const reader=new FileReader(); reader.onload=()=>{setWallpaper(String(reader.result));setWallpaperMode("custom");notify("Fundo personalizado aplicado.");};reader.readAsDataURL(file);
   };
   const clearWallpaper=()=>{setWallpaper("");setWallpaperMode("aurora");notify("Fundo original restaurado.");};
-  const addAttachment=(file)=>{
+  const addAttachment=async(file)=>{
     if(!file)return;
-    const label=file.name;
-    setChats(prev=>prev.map(c=>c.id===active?{...c,messages:[...c.messages,{id:Date.now(),by:"Kelson",initials:"K",text:"Anexo: "+label,time:"Agora",mine:true,attachment:{name:label,type:file.type,size:file.size}}],preview:"📎 "+label,time:"Agora"}:c));
-    setShowAttach(false);notify("Anexo adicionado à demonstração local.");
+    if(remoteMode) {
+      try {
+        const saved=await uploadCompanyAttachment({companyId:activeCompanyId,conversationId:activeChat.id,file});
+        const msg={id:saved.id,by:"Tu",initials:initials(user?.user_metadata?.full_name||user?.email||"Tu"),text:"",time:new Date(saved.created_at).toLocaleTimeString("pt-AO",{hour:"2-digit",minute:"2-digit"}),mine:true,read:false,attachment:saved.attachment};
+        setChats(prev=>prev.map(c=>c.id===activeChat.id?{...c,messages:[...c.messages,msg],preview:"📎 "+file.name,time:"Agora"}:c));
+        notify("Anexo enviado para a conversa.");
+      } catch(err) { notify(err.message||"Falha ao enviar o anexo."); }
+    } else {
+      const label=file.name;
+      setChats(prev=>prev.map(c=>c.id===active?{...c,messages:[...c.messages,{id:Date.now(),by:"Kelson",initials:"K",text:"Anexo: "+label,time:"Agora",mine:true,attachment:{name:label,type:file.type,size:file.size}}],preview:"📎 "+label,time:"Agora"}:c));
+      notify("Anexo adicionado à demonstração local.");
+    }
+    setShowAttach(false);
   };
 
   return <div className={`app-shell theme-${theme}`} style={{"--accent":accent,"--glass":glass,"--wallpaper":wallpaper? `url(${wallpaper})`:"none"}}>
@@ -353,10 +364,10 @@ function App() {
                 {!m.mine&&<div className="message-author">{m.by}</div>}
                 <div className="message-bubble">
                   {m.reply&&<div className="quoted-message">{m.reply}</div>}
-                  {m.attachment&&<div className="attachment-card"><span><FileText size={19}/></span><div><b>{m.attachment.name}</b><small>{(m.attachment.size/1024).toFixed(0)} KB · Anexo local</small></div><Download size={16}/></div>}
+                  {m.attachment&&<div className="attachment-card"><span><FileText size={19}/></span><div><b>{m.attachment.name}</b><small>{(m.attachment.size/1024).toFixed(0)} KB · {remoteMode?"Armazenamento privado":"Anexo local"}</small></div>{m.attachment.url?<button onClick={()=>window.open(m.attachment.url,"_blank","noopener,noreferrer")} aria-label="Abrir anexo"><Download size={16}/></button>:<Download size={16}/>}</div>}
                   {m.text}
                 </div>
-                <div className="message-meta"><span>{m.time}</span>{m.mine&&<CheckCheck size={13} className={m.read?"read-check":""}/>}<button onClick={()=>setReplyTo(m)} title="Responder"><MessageCircle size={12}/></button></div>
+                <div className="message-meta"><span>{m.time}</span>{m.mine&&<CheckCheck size={13} className={m.read?"read-check":""}/>}<button onClick={()=>setReplyTo(m)} title="Responder"><MessageCircle size={12}/></button>{remoteMode&&m.mine&&!m.attachment&&<button title="Editar mensagem" onClick={async()=>{const value=window.prompt("Editar mensagem:",m.text);if(value?.trim()&&value.trim()!==m.text){try{await editCompanyMessage(m.id,value);await refreshWorkspace(activeCompanyId);}catch(err){notify(err.message||"Não foi possível editar.");}}}}><Pencil size={12}/></button>}{remoteMode&&m.mine&&<button title="Eliminar mensagem" onClick={async()=>{if(window.confirm("Eliminar esta mensagem?")){try{await deleteCompanyMessage(m.id);await refreshWorkspace(activeCompanyId);}catch(err){notify(err.message||"Não foi possível eliminar.");}}}}><Trash2 size={12}/></button>}</div>
               </div>
             </div>)}
             <div ref={bottomRef}/>
