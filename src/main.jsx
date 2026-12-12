@@ -4,7 +4,7 @@ import {
   Activity, Archive, ArrowDown, ArrowLeft, AtSign, Bell, Check, CheckCheck,
   ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Command, Copy, Download,
   File, FileImage, FileText, Hash, Image, Info, LayoutGrid, LogOut, Menu,
-  MessageCircle, MessageSquare, MoreHorizontal, Paperclip, Palette, Plus,
+  MessageCircle, MessageSquare, MoreHorizontal, Paperclip, Palette, Plus, Pencil,
   Search, Send, Settings, ShieldCheck, Smile, Sparkles, Users, Video,
   X, Building2, BriefcaseBusiness, LockKeyhole, UserRound, Moon, Sun,
   Camera, Paintbrush, Upload, Trash2, Pin, Mic, Phone, Star, CheckCircle2
