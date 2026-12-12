@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Fai Actions Company</title>
+<style>
+:root{box-sizing:border-box;--bg:#f0f2f5;--sf:#fff;--tx:#111b21;--mu:#667781;--br:#e2e8f0;--hd:#0f2a4a;--out:#dbeafe;--in:#fff;--ac:#2563eb;--tick:#2563eb;--chat:#eef2f7;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0b141a;--sf:#111b21;--tx:#e9edef;--mu:#8696a0;--br:#222d34;--hd:#0f1b2d;--out:#1e3a8a;--in:#1f2937;--chat:#0b1220}}
+*{box-sizing:border-box}html,body{height:100%;margin:0;font:15px system-ui,sans-serif;background:var(--bg);color:var(--tx)}
+body{display:flex;flex-direction:column;overflow:hidden}
+header{background:var(--hd);color:#fff;padding:12px 14px;display:flex;align-items:center;gap:10px;min-height:56px}
+header b{font-size:18px;flex:1}header small{display:block;font-size:12px;opacity:.8}
+button{font:inherit;cursor:pointer;border:0;border-radius:8px;padding:9px 14px;background:var(--ac);color:#fff;font-weight:600}
+button.g{background:transparent;color:inherit;padding:6px 10px;font-size:18px}
+input,textarea{font:inherit;width:100%;padding:11px;border:1px solid var(--br);border-radius:8px;background:var(--sf);color:var(--tx)}
+.card{margin:auto;padding:24px;width:min(92%,380px);background:var(--sf);border-radius:14px;display:grid;gap:12px;text-align:center}
+.logo{width:64px;height:64px;border-radius:50%;background:var(--ac);color:#fff;display:grid;place-items:center;font-size:26px;font-weight:800;margin:auto}
+#list{flex:1;overflow:auto}
+.row{display:flex;gap:12px;padding:11px 14px;border-bottom:1px solid var(--br);background:var(--sf);cursor:pointer;align-items:center}
+.av{width:46px;height:46px;border-radius:50%;background:#6b7c85;color:#fff;display:grid;place-items:center;font-weight:700;flex:none;position:relative}
+.on:after{content:"";position:absolute;right:0;bottom:0;width:12px;height:12px;border-radius:50%;background:var(--ac);border:2px solid var(--sf)}
+.mid{flex:1;min-width:0}.mid div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mid .s{color:var(--mu);font-size:13px}
+.bd{background:var(--ac);color:#fff;border-radius:12px;min-width:22px;padding:2px 7px;font-size:12px;font-weight:700;text-align:center}
+#msgs{flex:1;overflow:auto;padding:10px 10px;background:var(--chat);display:flex;flex-direction:column;gap:3px}
+.m{max-width:82%;padding:6px 9px 4px;border-radius:9px;background:var(--in);align-self:flex-start;word-wrap:break-word;box-shadow:0 1px 1px #0002}
+.m.me{background:var(--out);align-self:flex-end}
+.m .n{font-size:12px;font-weight:700;color:#e0742f}.m .t{font-size:11px;color:var(--mu);text-align:right;margin-top:2px;white-space:nowrap}
+.q{border-left:3px solid var(--ac);background:#0001;padding:3px 7px;border-radius:5px;font-size:13px;margin-bottom:3px;color:var(--mu)}
+.dy{align-self:center;background:var(--sf);color:var(--mu);font-size:12px;padding:3px 10px;border-radius:8px;margin:6px 0}
+.tk{color:var(--mu)}.tk.r{color:var(--tick)}
+.file{display:flex;gap:8px;align-items:center;background:#0001;padding:8px;border-radius:7px;color:inherit;text-decoration:none}
+.bar{display:flex;gap:6px;padding:8px;background:var(--bg);align-items:flex-end}
+.bar textarea{resize:none;max-height:90px;border-radius:20px}
+#rp{display:none;padding:6px 12px;background:var(--sf);font-size:13px;color:var(--mu);border-left:4px solid var(--ac)}
+.hide{display:none!important}
+nav{display:flex;background:var(--sf);border-top:1px solid var(--br)}nav button{flex:1;background:transparent;color:var(--mu);border-radius:0;padding:13px 6px;font-size:14px}nav button.act{color:var(--ac);box-shadow:inset 0 -3px var(--ac)}
+.sec{padding:8px 14px;font-size:11px;font-weight:700;letter-spacing:.06em;color:var(--mu);text-transform:uppercase;background:var(--bg)}
+select{font:inherit;width:100%;padding:11px;border:1px solid var(--br);border-radius:8px;background:var(--sf);color:var(--tx)}
+header{box-shadow:0 1px 4px #0003}.row:active{background:var(--bg)}
+</style></head><body>
+<div id="app" style="display:flex;flex-direction:column;flex:1;min-height:0"></div>
+<script>
+const $=(s)=>document.querySelector(s),A=$('#app');
+let db,user,assets,dl,me=null,myId,members={},msgs=[],reads={},chat='list',replyTo=null,online=0,tab='grupos';
+const GR={geral:{n:'Geral · Fai Actions',e:'🏢',c:'#0f2a4a',d:'Toda a empresa'},marketing:{n:'Marketing',e:'📣',c:'#db2777',d:'Campanhas e conteúdo'},design:{n:'Design',e:'🎨',c:'#7c3aed',d:'UI, UX e identidade visual'},dev:{n:'Programação / Dev',e:'💻',c:'#059669',d:'Código e produto'},adm:{n:'Administração',e:'📋',c:'#d97706',d:'Gestão e finanças'}};
+const AREAS={marketing:'Marketing',design:'Design',dev:'Programação / Dev',adm:'Administração'};
+const canSee=(g)=>g==='geral'||me.area===g||me.area==='adm';
+const memb=(g)=>Object.keys(members).filter(i=>g==='geral'||members[i].area===g);
+const esc=(s)=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const hm=(t)=>new Date(t).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+const ini=(n)=>(n||'?').split(' ').map(x=>x[0]).slice(0,2).join('').toUpperCase();
+const cid=(o)=>GR[o]?o:[myId,o].sort().join('_');
+const isOn=(m)=>m&&Date.now()-(m.last||0)<70000;
+const fmtSize=(b)=>b>1e6?(b/1e6).toFixed(1)+' MB':Math.ceil(b/1e3)+' KB';
+function boot(){
+ A.innerHTML='<div class="card"><div class="logo">FA</div><h2 style="margin:0">Fai Actions Company</h2><p style="color:var(--mu);margin:0">Conectando…</p></div>';
+ setTimeout(()=>{if(!db)A.querySelector('p').textContent='Entre na sua conta Claude para acessar.'},9000);
+ Promise.all([claude.use('db'),claude.use('user'),claude.use('assets'),claude.use('downloads')]).then(async([d,u,a,x])=>{
+  db=d;user=u;assets=a;dl=x;if(!db||!user)return;
+  myId=await user.id();
+  db.collection('members').onSnapshot(s=>{members={};s.docs.forEach(d=>members[d.id]=d.data());
+   if(!me&&members[myId]){me=members[myId];heartbeat();setInterval(heartbeat,30000)}
+   if(!me&&s.docs&&!window._reg){window._reg=1;register()}draw()});
+  db.collection('messages').orderBy('t').limit(400).onSnapshot(s=>{msgs=s.docs.map(d=>({id:d.id,...d.data()}));draw(true)});
+  db.collection('reads').onSnapshot(s=>{reads={};s.docs.forEach(d=>reads[d.id]=d.data());draw()});
+ });
+}
+function heartbeat(){db.collection('members').doc(myId).update({last:Date.now()}).catch(()=>{})}
+function register(){
+ A.innerHTML=`<div class="card"><div class="logo">FA</div><h2 style="margin:0">Fai Actions Company</h2>
+ <p style="color:var(--mu);margin:0">Cadastro de membro</p>
+ <input id="rn" placeholder="Nome completo"><input id="rc" placeholder="Cargo"><select id="ra"><option value="marketing">Marketing</option><option value="design">Design</option><option value="dev">Programação / Dev</option><option value="adm">Administração</option></select><input id="rk" placeholder="Código da empresa" type="password">
+ <button id="rb">Cadastrar e entrar</button><small id="re" style="color:#d33"></small></div>`;
+ $('#rb').onclick=async()=>{
+  const n=$('#rn').value.trim(),c=$('#rc').value.trim();
+  if(!n||!c)return $('#re').textContent='Preencha nome e cargo.';
+  if($('#rk').value!==($('#ra').value==='adm'?'Actions27':'Fai2026'))return $('#re').textContent='Código inválido para esta área.';
+  const m={name:n,role:c,area:$('#ra').value,joined:Date.now(),last:Date.now()};
+  try{await db.collection('members').doc(myId).set(m);me=m;members[myId]=m;heartbeat();setInterval(heartbeat,30000);draw()}catch(e){$('#re').textContent='Erro ao cadastrar.'}
+ };
+}
+function lastOf(c){const l=msgs.filter(m=>m.chat===c);return l[l.length-1]}
+function unread(c){const r=(reads[myId]||{})[c]||0;return msgs.filter(m=>m.chat===c&&m.from!==myId&&m.t>r).length}
+function draw(scroll){
+ if(!db||!me)return;
+ if(chat==='list'||!chat)return list();
+ if(document.activeElement&&document.activeElement.id==='tx'&&$('#msgs'))return thread(scroll);
+ $('#msgs')?thread(scroll):room();
+}
+function list(){
+ const row=(i,e,col,n,s,c,on)=>{const l=lastOf(c),u=unread(c);return `<div class="row" data-i="${i}"><div class="av ${on?'on':''}" style="background:${col}">${e}</div><div class="mid"><div><b>${esc(n)}</b></div><div class="s">${l?esc((l.from===myId?'Você: ':'')+(l.file?'📎 '+l.file.name:l.text)):esc(s)}</div></div><div style="text-align:right;font-size:12px;color:var(--mu)">${l?hm(l.t):''}<br>${u?`<span class="bd">${u}</span>`:''}</div></div>`};
+ let h='';
+ if(tab==='grupos')h='<div class="sec">Seus grupos</div>'+Object.keys(GR).filter(canSee).map(g=>row(g,GR[g].e,GR[g].c,GR[g].n,GR[g].d+' · '+memb(g).length+' membros',g,false)).join('');
+ else{const ids=Object.keys(members).filter(i=>i!==myId);h=['marketing','design','dev','adm'].map(a=>{const l=ids.filter(i=>members[i].area===a);return l.length?`<div class="sec">${AREAS[a]}</div>`+l.map(i=>row(i,ini(members[i].name),GR[a].c,members[i].name,members[i].role,cid(i),isOn(members[i]))).join(''):''}).join('')||'<p style="padding:24px;color:var(--mu);text-align:center">Nenhum outro membro cadastrado ainda.</p>'}
+ A.innerHTML=`<header><div class="logo" style="width:38px;height:38px;font-size:14px;margin:0">FA</div><b>Fai Actions Company<small>${esc(me.name)} · ${esc(me.role)} · ${AREAS[me.area]||'Geral'}</small></b></header><div id="list">${h}</div><nav><button data-t="grupos" class="${tab==='grupos'?'act':''}">👥 Grupos</button><button data-t="pessoas" class="${tab==='pessoas'?'act':''}">🧑‍💼 Pessoas</button></nav>`;
+ A.querySelectorAll('.row').forEach(r=>r.onclick=()=>{chat=r.dataset.i;room()});
+ A.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;list()});
+}
+function listOld(){
+ const ids=Object.keys(members).filter(i=>i!==myId);
+ const items=[['geral','Geral · Fai Actions',null,true],...ids.map(i=>[i,members[i].name,members[i],false])];
+ A.innerHTML=`<header><b>Fai Actions Company<small>${esc(me.name)} · ${esc(me.role)}</small></b></header><div id="list">`+
+ items.map(([i,n,m,g])=>{const c=cid(i),l=lastOf(c),u=unread(c);
+  return `<div class="row" data-i="${i}"><div class="av ${isOn(m)?'on':''}">${g?'👥':ini(n)}</div><div class="mid"><div><b>${esc(n)}</b></div><div class="s">${l?esc((l.from===myId?'Você: ':'')+(l.file?'📎 '+l.file.name:l.text)):(m?esc(m.role):'Todos os membros')}</div></div><div style="text-align:right;font-size:12px;color:var(--mu)">${l?hm(l.t):''}<br>${u?`<span class="bd">${u}</span>`:''}</div></div>`}).join('')+'</div>';
+ A.querySelectorAll('.row').forEach(r=>r.onclick=()=>{chat=r.dataset.i;room()});
+}
+function room(){
+ const o=chat,m=members[o],t=GR[o]?GR[o].e+' '+GR[o].n:m.name;
+ A.innerHTML=`<header><button class="g" id="bk">←</button><b>${esc(t)}<small>${GR[o]?memb(o).length+' membros':isOn(m)?'online':'visto por último '+hm(m.last||0)}</small></b><button class="g" id="ex" title="Exportar conversa">⬇</button></header>
+ <div id="msgs"></div><div id="rp"></div>
+ <div class="bar">${assets?'<button class="g" id="at" style="color:var(--mu)">📎</button><input type="file" id="fi" class="hide">':''}<textarea id="tx" rows="1" placeholder="Mensagem"></textarea><button id="sd">➤</button></div>`;
+ $('#bk').onclick=()=>{chat='list';list()};
+ $('#sd').onclick=()=>send();
+ $('#tx').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send()}};
+ $('#ex').onclick=exportChat;
+ if(assets){$('#at').onclick=()=>$('#fi').click();$('#fi').onchange=e=>sendFile(e.target.files[0])}
+ thread(true);
+}
+function thread(scroll){
+ const c=cid(chat),box=$('#msgs');if(!box)return;
+ const others=Object.keys(reads).filter(i=>i!==myId&&(GR[chat]||cid(i)===c));
+ let day='',h='';
+ msgs.filter(m=>m.chat===c).forEach(m=>{
+  const d=new Date(m.t).toLocaleDateString('pt-BR');if(d!==day){day=d;h+=`<div class="dy">${d===new Date().toLocaleDateString('pt-BR')?'Hoje':d}</div>`}
+  const mine=m.from===myId,seen=others.some(i=>(reads[i][c]||0)>=m.t);
+  const q=m.reply?`<div class="q"><b>${esc(m.reply.n)}</b><br>${esc(m.reply.x)}</div>`:'';
+  const f=m.file?`<a class="file" href="${esc(m.file.url)}" target="_blank" download="${esc(m.file.name)}">📄<span><b>${esc(m.file.name)}</b><br><small>${fmtSize(m.file.size)} · toque para baixar</small></span></a>`:'';
+  h+=`<div class="m ${mine?'me':''}" data-id="${m.id}">${!mine&&GR[chat]?`<div class="n">${esc((members[m.from]||{}).name||'Membro')}</div>`:''}${q}${f}${m.text?esc(m.text):''}<div class="t">${hm(m.t)} ${mine?`<span class="tk ${seen?'r':''}">${seen?'✓✓':'✓'}</span>`:''}</div></div>`;
+ });
+ box.innerHTML=h;
+ box.querySelectorAll('.m').forEach(e=>e.ondblclick=()=>{const m=msgs.find(x=>x.id===e.dataset.id);setReply(m)});
+ if(scroll)box.scrollTop=box.scrollHeight;
+ markRead(c);
+}
+function setReply(m){replyTo={n:(members[m.from]||{}).name||'Membro',x:(m.text||m.file&&m.file.name||'').slice(0,80)};const r=$('#rp');r.style.display='block';r.innerHTML='↩ <b>'+esc(replyTo.n)+'</b>: '+esc(replyTo.x)+' <a href="#" id="cr" style="float:right">✕</a>';$('#cr').onclick=(e)=>{e.preventDefault();replyTo=null;r.style.display='none'};$('#tx').focus()}
+let lastMark=0;
+function markRead(c){const l=lastOf(c);if(!l||document.hidden)return;const cur=(reads[myId]||{})[c]||0;if(l.t>cur&&Date.now()-lastMark>1500){lastMark=Date.now();db.collection('reads').doc(myId).set({...(reads[myId]||{}),[c]:l.t}).catch(()=>{})}}
+async function post(extra){
+ const m={chat:cid(chat),from:myId,t:Date.now(),text:'',...extra};if(replyTo){m.reply=replyTo;replyTo=null;const r=$('#rp');if(r)r.style.display='none'}
+ try{await db.collection('messages').add(m)}catch(e){alert('Não foi possível enviar.')}
+}
+function send(){const t=$('#tx'),v=t.value.trim();if(!v)return;t.value='';post({text:v})}
+async function sendFile(f){if(!f)return;try{const r=await assets.upload(f);await post({file:{name:f.name,size:f.size,url:r.url,id:r.id}})}catch(e){alert('Falha ao enviar arquivo (máx. 20 MB).')}}
+async function exportChat(){
+ const c=cid(chat),txt=msgs.filter(m=>m.chat===c).map(m=>`[${new Date(m.t).toLocaleString('pt-BR')}] ${(members[m.from]||{}).name||'Membro'}: ${m.file?'[arquivo] '+m.file.name+' '+m.file.url:m.text}`).join('\n');
+ try{if(dl)await dl.save({filename:'conversa-fai-actions.txt',data:new Blob([txt],{type:'text/plain'})});else alert('Exportação indisponível aqui.')}catch(e){}
+}
+boot();
+</script></body></html>
