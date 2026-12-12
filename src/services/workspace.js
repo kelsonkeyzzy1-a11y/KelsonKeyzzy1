@@ -133,3 +133,21 @@ export function subscribeToConversation(conversationId, onMessage) {
     }, (payload) => onMessage(payload.new))
     .subscribe();
 }
+
+export async function createCompanyInvite({ companyId, email, role = "member" }) {
+  const client = requireClient();
+  const { data, error } = await client.rpc("fei_create_invite", {
+    p_company_id: companyId,
+    p_email: email.trim().toLowerCase(),
+    p_role: role
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function acceptCompanyInvite(token) {
+  const client = requireClient();
+  const { data, error } = await client.rpc("fei_accept_invite", { p_token: token });
+  if (error) throw error;
+  return data;
+}
